@@ -23,7 +23,12 @@ def main():
     with tempfile.TemporaryDirectory(prefix='upstream-proposal-') as folder:
         candidate=Path(folder)/'candidate';git('worktree','add','--detach',str(candidate),'HEAD')
         try:
-            def command(*args,check=True):return subprocess.run(args,cwd=candidate,text=True,capture_output=True,check=check)
+            def command(*args,check=True):
+                done=subprocess.run(args,cwd=candidate,text=True,capture_output=True)
+                if check and done.returncode:
+                    # Surface the tool's own stderr: a bare CalledProcessError hid gh's reason (fork PR creation failed every run with only a Python traceback).
+                    raise RuntimeError(f'command failed ({done.returncode}): {" ".join(map(str,args))}\n{done.stderr.strip()}')
+                return done
             command('git','config','user.name','github-actions[bot]');command('git','config','user.email','41898282+github-actions[bot]@users.noreply.github.com')
             merge=command('git','merge','--no-edit',head,check=False)
             conflicts=command('git','diff','--name-only','--diff-filter=U').stdout.strip()
@@ -41,7 +46,12 @@ def main():
             command('git','commit','-m','Propose upstream review through '+head[:12])
             command('git','push','origin','HEAD:refs/heads/'+branch,'--no-force')
             body=Path(folder)/'body.md';body.write_text('Review upstream `'+head+'` since `'+base+'`.\n\n'+status+'\n\nNo automatic merge or release. Follow the maintenance guide and preserve all Easy workflows, game identities and saves.')
-            args=['gh','pr','edit',str(existing[0]['number'])] if existing else ['gh','pr','create','--draft','--base','main','--head',branch]
+            # This repository is a fork: name it and the head with its owner, so gh creates the PR in the fork (not its parent) and resolves the pushed branch. A bare --head branch made gh resolve base against the parent repo and fail on every run.
+            repo=subprocess.run(['gh','repo','view','--json','nameWithOwner','-q','.nameWithOwner'],cwd=candidate,text=True,capture_output=True).stdout.strip()
+            owner=repo.split('/')[0] if '/' in repo else ''
+            head_ref=(owner+':'+branch) if owner else branch
+            args=['gh','pr','edit',str(existing[0]['number'])] if existing else ['gh','pr','create','--draft','--base','main','--head',head_ref]
+            if repo:args+=['--repo',repo]
             command(*args,'--title','Review upstream '+head[:12],'--body-file',str(body))
         finally:git('worktree','remove','--force',str(candidate))
 
