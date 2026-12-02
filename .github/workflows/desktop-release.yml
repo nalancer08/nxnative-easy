@@ -16,7 +16,10 @@ jobs:
       - name: Release Python environment
         run: |
           python3 -m venv "$RUNNER_TEMP/release-python"
-          "$RUNNER_TEMP/release-python/bin/pip" install lz4 "capstone>=5,<6" fonttools zbic==1.0.1.post1 backports.zstd
+          # backports.zstd is only for Python before 3.14 (3.14+ ships compression.zstd). The runner's python3 is 3.15, where no
+          # backports.zstd wheel exists, so installing it failed the whole line; keep it only on older interpreters.
+          "$RUNNER_TEMP/release-python/bin/pip" install lz4 "capstone>=5,<6" fonttools zbic==1.0.1.post1
+          "$RUNNER_TEMP/release-python/bin/python" -c 'import compression.zstd' 2>/dev/null || "$RUNNER_TEMP/release-python/bin/pip" install backports.zstd
           echo "$RUNNER_TEMP/release-python/bin" >> "$GITHUB_PATH"
       - name: Build and validate
         run: |
