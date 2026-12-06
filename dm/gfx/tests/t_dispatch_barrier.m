@@ -34,11 +34,21 @@ int main(void) { @autoreleasepool {
     prog_t pc = {.serial=970001}, ps = {.serial=970002};
     NvProg *chain = [NvProg new], *slot = [NvProg new]; chain->sh[5] = kernel(lib, @"chain"); slot->sh[5] = kernel(lib, @"slot");
     serial_put(pc.serial, chain); serial_put(ps.serial, slot);
+    // Zero-sized direct slots now intentionally bind dummy memory. Unknown-reach
+    // accesses must use a real indirect pointer, as the shader ABI does.
+    prog_t pci = {.serial=970003}, psi = {.serial=970004};
+    NvProg *chain_indirect=[NvProg new], *slot_indirect=[NvProg new];
+    chain_indirect->sh[5]=kernel(lib,@"chain"); slot_indirect->sh[5]=kernel(lib,@"slot");
+    chain_indirect->sh[5]->rf.b[0].kind=NVN_RB_SBUFU;
+    slot_indirect->sh[5]->rf.b[0].kind=NVN_RB_SBUFU;
+    serial_put(pci.serial,chain_indirect); serial_put(psi.serial,slot_indirect);
     size_t page = (size_t)getpagesize(), size = 4 * page;
     uint8_t *mem = NULL, *commands = NULL;
     if (posix_memalign((void **)&mem, page, size) || posix_memalign((void **)&commands, page, size)) return 1;
     memset(mem, 0, size); memset(commands, 0, size); mtl_pool_add(mem, size); mtl_pool_add(commands, size);
     uint32_t *word = (uint32_t *)mem;
+    uint64_t *pointers=(uint64_t *)(mem+page);
+    for (int i=0;i<N;i++) pointers[i]=(uint64_t)(mem+64*i);
     p_dispatch one = {.x=1, .y=1, .z=1};
     size_t used = 0;
     #define EMIT(OP, X) do { size_t z = (8 + sizeof(X) + 7) & ~7ull; op_hdr h = {OP, (uint32_t)z}; memcpy(commands + used, &h, 8); memcpy(commands + used + 8, &(X), sizeof(X)); used += z; } while (0)
@@ -81,12 +91,12 @@ int main(void) { @autoreleasepool {
       EXPECT("a barrier between a dispatch and the copy that reads what it wrote", 1, mtl_blit_barriers() - b0);
       end("the dispatch and its copy complete"); EXPECT("the copy sees the dispatch", 2 * 3 + 1, word[512]); }
 
-    // 5. A binding whose reach is no range (no size). With the game's barriers between them, a chain runs in order in every mode; the full order (full mode, or
+    // 5. An indirect pointer whose reach has no known range. With the game's barriers between them, a chain runs in order in every mode; the full order (full mode, or
     // DM_NVN_DISPATCH_RANGELESS=0) puts a barrier between each, dispatch_enc_cs only where the game asked
     int unk = game && dbar_unknown_game();
     { word[0] = 1; int32_t bits = NVN_BARRIER_ORDER_PRIMITIVES_BIT;
       EMIT(OP_DISPATCH, one); EMIT(OP_BARRIER, bits); EMIT(OP_DISPATCH, one); EMIT(OP_BARRIER, bits); EMIT(OP_DISPATCH, one);
-      begin(); S.cprog = &pc; S.ssbo[5][0] = (p_bind_buf){.addr=(uint64_t)mem, .size=0};
+      begin(); S.cprog = &pci; S.ubo[5][0] = (p_bind_buf){.addr=(uint64_t)pointers, .size=8};
       uint64_t b0 = mtl_blit_barriers(); RUN();
       EXPECT("a barrier before each rangeless dispatch the game ordered", 2, mtl_blit_barriers() - b0);
       end("the rangeless chain completes"); EXPECT("the chain runs in order", ((1 * 3 + 1) * 3 + 1) * 3 + 1, word[0]); }
@@ -94,7 +104,12 @@ int main(void) { @autoreleasepool {
     // 6. Rangeless dispatches into slots of their own, with no game barrier, then a dispatch with a range: none between them unless in the full order
     { for (int i = 0; i < 8; i++) { word[16 * i] = 0; word[16 * i + 1] = (uint32_t)i; }
       begin(); S.cprog = &ps; uint64_t b0 = mtl_blit_barriers(), f0 = g_dbar_ufree;
-      for (int i = 0; i < 8; i++) { S.ssbo[5][0] = (p_bind_buf){.addr=(uint64_t)(mem + 64 * i), .size=i < 7 ? 0 : 64}; dispatch(&one); }
+      for (int i = 0; i < 8; i++) {
+          S.cprog=i<7?&psi:&ps;
+          S.ubo[5][0]=(p_bind_buf){.addr=(uint64_t)(pointers+i),.size=8};
+          S.ssbo[5][0]=(p_bind_buf){.addr=(uint64_t)(mem+64*i),.size=64};
+          dispatch(&one);
+      }
       EXPECT("barriers between rangeless dispatches the game did not order", unk ? 0 : 7, mtl_blit_barriers() - b0);
       if (unk) EXPECT("counted as none", 7, g_dbar_ufree - f0);
       end("the rangeless slots complete"); int ok = 1; for (int i = 0; i < 8; i++) ok &= word[16 * i] == (uint32_t)i + 1;
@@ -103,7 +118,7 @@ int main(void) { @autoreleasepool {
     // 7. A fill, then a rangeless dispatch that reads it, then a copy of what it wrote: both ordered in every mode
     { word[0] = 0; word[512] = 0;
       struct { uint64_t source, destination, bytes; } copy = {(uint64_t)mem, (uint64_t)(mem + 2048), 4};
-      begin(); S.cprog = &pc; S.ssbo[5][0] = (p_bind_buf){.addr=(uint64_t)mem, .size=0};
+      begin(); S.cprog = &pci; S.ubo[5][0] = (p_bind_buf){.addr=(uint64_t)pointers, .size=8};
       uint64_t b0 = mtl_blit_barriers();
       mtl_sub_fill((uint64_t)mem, 4, 4); dispatch(&one);
       EMIT(OP_COPY_B2B, copy); RUN();
