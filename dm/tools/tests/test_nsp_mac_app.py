@@ -14,9 +14,11 @@ from pathlib import Path
 import plistlib
 import shutil
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import types
 import unittest
@@ -32,6 +34,18 @@ pack_app = importlib.util.module_from_spec(spec); spec.loader.exec_module(pack_a
 TID = '01008CF01BAAC000'
 TEST_ROOT = Path(os.environ.get('NXNATIVE_TEST_ROOT', tempfile.gettempdir()))
 
+def module_with_import(name, defined=False):
+    """Minimal rewritten module with one dynamic symbol for packer capability checks."""
+    image = bytearray(256)
+    struct.pack_into('<I', image, 4, 16)
+    struct.pack_into('<4si', image, 16, b'MOD0', 16)
+    struct.pack_into('<qQqQqQ', image, 32, 6, 80, 5, 128, 0, 0)
+    struct.pack_into('<IBBHQQ', image, 104, 1, 0x10, 0, int(defined), 0, 0)
+    name = name.encode() + b'\0'
+    image[129:129 + len(name)] = name
+    return image
+
+
 HOST_C = r'''#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -44,6 +58,10 @@ int main(int argc, char **argv) {
     for (int i = 0; i < argc; i++) fprintf(f, "argv%d=%s\n", i, argv[i]);
     char cwd[1024]; fprintf(f, "cwd=%s\n", getcwd(cwd, sizeof cwd)); fclose(f);
     printf("standin host output\n"); fflush(stdout);
+    if (getenv("STANDIN_MISSING")) {   // what the real host does for a shader its library lacks (nvn_mtl.m, t_missing_keys): the red line, and the key in the list the launcher names
+        printf("[dm] [nvn-mtl] [RED] shader %s (pixel) failed to load: build the shaders\n", getenv("STANDIN_MISSING")); fflush(stdout);
+        if (getenv("DM_NVN_MISSING_KEYS")) { FILE *m = fopen(getenv("DM_NVN_MISSING_KEYS"), "a"); if (m) { fprintf(m, "%s\n", getenv("STANDIN_MISSING")); fclose(m); } }
+    }
     if (getenv("STANDIN_WAIT")) { signal(SIGTERM, term); for (;;) pause(); }
     return 7;
 }
@@ -104,6 +122,51 @@ class CloneProbe(unittest.TestCase):
             self.assertEqual(sorted(p.name for p in (t / 'app').iterdir()), [])   # no probe left behind
 
 
+@unittest.skipUnless(sys.platform == 'darwin' and shutil.which('sips') and shutil.which('iconutil'), 'needs macOS (sips, iconutil)')
+class Icon(unittest.TestCase):
+    """make_icns with the real sips and iconutil: an icon sips cannot convert stops the pack naming that icon, with what sips said, whether sips fails (a file that is not an image),
+    exits 0 without writing anything (an empty file), or cannot be started."""
+    def setUp(self):
+        TEST_ROOT.mkdir(parents=True, exist_ok=True)
+        self.tmp = Path(tempfile.mkdtemp(dir=TEST_ROOT)); self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.out = self.tmp / 'AppIcon.icns'
+
+    def refused(self, icon, said):
+        with self.assertRaises(SystemExit) as e: pack_app.make_icns(str(icon), self.out)
+        self.assertIn(f'sips: cannot convert the icon {icon} ({said}', str(e.exception))
+        self.assertIn('--icon', str(e.exception))   # what the user can do
+        self.assertFalse(self.out.exists())
+        self.assertEqual([p.name for p in self.tmp.iterdir()], [icon.name])   # no iconset left behind
+
+    def test_not_an_image(self):   # sips exits 13
+        bad = self.tmp / 'icon.jpg'; bad.write_text('not an image')
+        self.refused(bad, 'Error: Cannot extract image from file.')
+
+    def test_empty(self):   # sips warns and exits 0 without an output; iconutil then failed on the temporary iconset, which named neither the icon nor sips
+        empty = self.tmp / 'icon.jpg'; empty.write_bytes(b'')
+        self.refused(empty, f'Warning: {empty} not a valid file - skipping')
+
+    def test_sips_cannot_start(self):
+        bad = self.tmp / 'icon.jpg'; bad.write_text('not an image')
+        with mock.patch.object(pack_app.subprocess, 'run', side_effect=FileNotFoundError(errno.ENOENT, 'No such file or directory', 'sips')):
+            self.refused(bad, "[Errno 2] No such file or directory: 'sips'")
+
+    def test_empty_output_and_stdout_fallback(self):
+        bad = self.tmp / 'icon.jpg'; bad.write_text('not an image')
+        def empty_out(cmd, **kw):
+            Path(cmd[cmd.index('--out') + 1]).write_bytes(b'')
+            return subprocess.CompletedProcess(cmd, 0, stdout='Warning: wrote empty file\n', stderr='   \n')
+        with mock.patch.object(pack_app.subprocess, 'run', side_effect=empty_out):
+            self.refused(bad, 'Warning: wrote empty file')
+
+    def test_image(self):
+        icon = self.tmp / 'icon.jpg'
+        subprocess.run(['sips', '-s', 'format', 'jpeg', '-z', '256', '256', '/System/Library/CoreServices/CoreTypes.bundle/Contents/Resources/GenericApplicationIcon.icns',
+                        '--out', icon], check=True, capture_output=True)
+        pack_app.make_icns(str(icon), self.out)
+        self.assertEqual(self.out.read_bytes()[:4], b'icns')
+
+
 class PackReuse(unittest.TestCase):
     """Call the real pack entry point; only external compiler, icon and signing tools are faked. No host is run."""
     def setUp(self):
@@ -121,12 +184,17 @@ class PackReuse(unittest.TestCase):
             'pso/prebuilt.tsv': b'prebuilt', 'pso/rest_pairs.tsv': b'rest', 'pso/archive.tsv': b'index',
             'pso/gpu-prewarm-00.mtl4a': b'bases', 'pso/gpu-prewarm-00.keys': b'DMPSOIX1', 'pso/prewarm.tsv': b'stamp',   # --prebake's files and their index
             'env.txt': b'DM_TEST=1', 'split.tsv': b'split', 'icon.jpg': b'jpeg', 'source/launcher.c': b'launcher',
-            'host/romfs_image.h': b'validator', 'tools/romfs.py': b'reader', 'tools/save_compat.py': b'identity',
-            'host/cloud_saves.m': b'engine', 'host/cloud_saves.h': b'cloud header', 'host/save_archive.c': b'archive', 'host/save_archive.h': b'archive header', 'ios/Sources/CloudSavePanel.swift': b'cloud UI',
-            'source/Launcher.swift': b'window', 'ios/Sources/LauncherSettings.swift': b'model', 'ios/Sources/LauncherRow.swift': b'rows',
+            'host/romfs_image.h': b'validator', 'host/cloud_saves.m': b'sync', 'host/cloud_saves.h': b'sync api', 'host/save_archive.c': b'apple sync', 'host/session_events.c': b'events', 'host/session_events.h': b'events api', 'tools/romfs.py': b'reader', 'tools/nso_syms.py': b'symbols', 'tools/save_compat.py': b'compatibility inputs',
+            'source/Launcher.swift': b'window', 'ios/Sources/LauncherSettings.swift': b'model', 'ios/Sources/LauncherRow.swift': b'rows', 'ios/Sources/LauncherUsers.swift': b'users', 'ios/Sources/CloudSavePanel.swift': b'report',
+            'ios/Sources/PrewarmUpload.swift': b'upload',
         }
         for n in pack_app.TABLES: files['profile/' + n] = n.encode()
         for n, content in files.items(): (t / n).write_bytes(content)
+        # launcher_sources() is the reuse key's list. A name this fixture already wrote keeps that local stub; anything else is copied from the checkout, including a unit or header added later.
+        dm = pack_app.HERE.parent
+        for src in pack_app.launcher_sources():
+            dest = t / 'source' / src.relative_to(pack_app.HERE) if src.is_relative_to(pack_app.HERE) else t / src.relative_to(dm)
+            if not dest.exists(): dest.parent.mkdir(parents=True, exist_ok=True); dest.write_bytes(src.read_bytes())
         for tool in ('clang', 'swiftc', 'codesign', 'other-codesign'):
             (t / 'bin' / tool).write_text('fake ' + tool); (t / 'bin' / tool).chmod(0o755)
         self.args = pack_app.parse([str(t / 'Game.app'), '--host', str(t / 'dmhost'), '--patched', str(t / 'patched'),
@@ -157,7 +225,8 @@ class PackReuse(unittest.TestCase):
             if name == 'iconutil': Path(cmd[cmd.index('-o') + 1]).write_bytes(b'icns'); return ''
             return real_run(cmd)
         def which(name): return str(self.codesign) if name == 'codesign' else real_which(name)
-        for patch in (mock.patch.object(pack_app, 'run', fake_run), mock.patch.object(pack_app, 'HERE', t / 'source'),
+        def icon_png(jpg, size, png): fake_run(['sips', '-s', 'format', 'png', '-z', size, size, jpg, '--out', png])
+        for patch in (mock.patch.object(pack_app, 'run', fake_run), mock.patch.object(pack_app, 'icon_png', icon_png), mock.patch.object(pack_app, 'HERE', t / 'source'),
                       mock.patch.object(pack_app, 'can_clone', return_value=False), mock.patch.object(shutil, 'which', which)):
             patch.start(); self.addCleanup(patch.stop)
         self.clone = pack_app.can_clone
@@ -180,7 +249,23 @@ class PackReuse(unittest.TestCase):
         self.assertTrue(any('--sign' in c for c in self.commands))
         self.assertTrue(self.key.is_file())
 
-    def test_easy_save_continuity_capability(self):
+    def test_the_record_can_live_in_the_build_folder(self):
+        # --key (the NSP script: <build folder>/app/<name>.app.key): the apps' folder holds only the app, and a record left beside the app by an earlier pack moves there,
+        # so the first pack with --key still reuses the app instead of signing every bundle again
+        self.pack(); beside = self.key; self.assertTrue(beside.is_file())
+        Path(self.args.out + '.key.replaced').write_text(beside.read_text())
+        moved = self.tmp / 'build/app/Game.app.key'
+        self.args.key = str(moved)
+        self.assert_reused()
+        self.assertTrue(moved.is_file())
+        self.assertFalse(beside.exists()); self.assertFalse(Path(self.args.out + '.key.replaced').exists())
+        self.assertTrue(Path(str(moved) + '.replaced').is_file())
+        (self.tmp / 'dmhost').write_bytes(b'other host')
+        self.assertNotIn('reused (inputs unchanged)', self.pack())
+        self.assertTrue(moved.is_file()); self.assertFalse(beside.exists())   # a new pack writes it there, not beside the app
+        self.assertEqual(sorted(p.name for p in Path(self.args.out).parent.iterdir() if p.name.startswith('Game.app')), ['Game.app'])
+
+    def test_save_sync_choice_capability(self):
         self.args.settings = None
         info = pack_app.info_plist(self.args, '26.6', False)
         self.assertIs(type(info['DMEasySaveContinuity']), int)
@@ -204,12 +289,58 @@ class PackReuse(unittest.TestCase):
         self.assert_reused()
         self.assertEqual((partial / 'leave').read_text(), 'untouched')
 
+    def test_packed_shader_library_eligibility_short_circuits_and_reuses(self):
+        lib = self.tmp / 'cache/b-0123456789ab'
+        img = Path(pack_app.shader_lib.image_of(lib))
+        img.parent.mkdir(parents=True, exist_ok=True)
+        for label, contents, want in (
+            ('empty', {}, []),
+            ('metadata-only', {'inputs.tsv': b'stamp', '_b_build.json': b'{}', 'k_b.json': b'{}', 'k_b.metal': b'src'}, []),
+            ('hidden-and-temp-metallibs', {'.hidden_b.metallib': b'x', 'k.tmp-1_b.metallib': b'x', 'k_b.metallib.tmp': b'x'}, []),
+            ('variant-only', {'a' * 16 + '_bp.metallib': b'pulling', 'inputs.tsv': b'stamp'}, [img]),
+        ):
+            with self.subTest(case=label):
+                pack_app.shader_lib.write(contents, str(img))
+                self.assertEqual(pack_app.msl_inputs(str(lib)), want)
+        self.assertFalse(pack_app.shader_lib.has_library(str(lib)))   # variant-only still differs from has_library (*_b.metallib)
+        full = {f'{i:04x}_b.metallib': b'lib' for i in range(64)}
+        full['inputs.tsv'] = b'stamp'
+        pack_app.shader_lib.write(full, str(img))
+        self.assertEqual(pack_app.msl_inputs(str(lib)), [img])
+        self.assertTrue(pack_app.shader_lib.has_library(str(lib)))
+        # Verify short-circuit: after the image index is cached, has_app_library decodes only the first matching entry.
+        orig_name, seen_names = pack_app.rfs.Image.name, []
+        with mock.patch.object(pack_app.rfs.Image, 'name', lambda image_self, k: (seen_names.append(k), orig_name(image_self, k))[1]):
+            self.assertEqual(pack_app.msl_inputs(str(lib)), [img])
+        self.assertEqual(len(seen_names), 1)
+        # Repeat Mac pack reuses the packed image, and a real content change invalidates reuse.
+        self.args.msl = str(lib)
+        self.pack(); self.assert_reused()
+        full['0000_b.metallib'] = b'changed library'
+        pack_app.shader_lib.write(full, str(img))
+        self.assert_repacked(); self.assert_reused()
+
+    def test_source_identity_invalidates_reuse_and_matches_metadata(self):
+        # Same selected runtime files, different checkout provenance: the cache
+        # must not keep an earlier DMCommit, including clean/dirty/no-git changes.
+        info = Path(self.args.out) / 'Contents/Info.plist'
+        with mock.patch.object(pack_app, 'source_commit') as commit:
+            for i, identity in enumerate(('a' * 12, 'b' * 12, 'b' * 12 + '+dirty', None)):
+                with self.subTest(identity=identity):
+                    commit.return_value = identity; commit.reset_mock()
+                    self.assert_repacked(); commit.assert_called_once_with()
+                    if i: self.assertEqual({Path(c[-1]).name for c in self.commands if '--sign' in c}, {'dmhost', Path(self.args.out).name + '.partial'})
+                    self.assertEqual(plistlib.loads(info.read_bytes()).get('DMCommit'), identity)
+                    commit.reset_mock(); self.assert_reused(); commit.assert_called_once_with()
+
     def test_each_selected_file_content_invalidates_even_with_same_stat(self):
         self.pack()
         names = ['dmhost', 'patched/main.patched.bin', 'patched/main.fixups.tsv', 'patched/main.gates.tsv', 'patched/main.cuts.tsv',
                  'patched/main.obs.tsv', 'patched/nro.tsv', 'msl/k.metallib', 'msl/k.json', 'msl/inputs.tsv', 'font/nintendo_ext.ttf',
                  'pso/gpu.mtl4a', 'pso/prebuilt.tsv', 'pso/rest_pairs.tsv', 'pso/archive.tsv', 'pso/gpu-prewarm-00.mtl4a', 'pso/gpu-prewarm-00.keys', 'pso/prewarm.tsv', 'env.txt', 'icon.jpg', 'source/launcher.c',
-                 'source/Launcher.swift', 'ios/Sources/LauncherSettings.swift', 'ios/Sources/LauncherRow.swift', 'ios/Sources/CloudSavePanel.swift', 'host/cloud_saves.m', 'host/save_archive.c']   # the settings window's sources
+                 'tools/nso_syms.py', 'source/Launcher.swift', 'ios/Sources/LauncherSettings.swift', 'ios/Sources/LauncherRow.swift', 'ios/Sources/LauncherUsers.swift', 'ios/Sources/CloudSavePanel.swift',   # the settings window's sources
+                 'host/cloud_saves.m', 'host/cloud_saves.h', 'host/save_archive.c', 'host/hle_account_users.c', 'host/account_users.h',   # the cloud-save and local-account code the launcher links
+                 'host/input_map.h', 'host/dm_input.h']   # the host's input-map parser shared with the launcher
         names += ['profile/' + n for n in pack_app.TABLES]
         for name in names:
             with self.subTest(name=name):
@@ -267,7 +398,18 @@ class PackReuse(unittest.TestCase):
         self.assertIn('-c', c); self.assertIn('-parse-as-library', s)
         self.assertEqual(s[s.index('-o') + 1], str(Path(self.args.out).resolve().with_name('Game.app.partial') / 'Contents/MacOS/nxnative'))
         self.assertIn(c[c.index('-o') + 1], s)   # launcher.c's object, with its main
-        self.assertEqual([Path(x).name for x in s if x.endswith('.swift')], ['Launcher.swift', 'LauncherSettings.swift', 'LauncherRow.swift', 'CloudSavePanel.swift'])
+        sync = next(c for c in self.commands if Path(c[0]).name == 'clang' and '-o' in c and c[-1].endswith('cloud_saves.m'))
+        self.assertIn(sync[sync.index('-o') + 1], s)   # Easy's immutable save runtime is linked in the launcher
+        sync_apple = next(c for c in self.commands if Path(c[0]).name == 'clang' and '-o' in c and c[-1].endswith('save_archive.c'))
+        self.assertIn('-fobjc-arc', sync)
+        self.assertIn('-fobjc-arc-exceptions', sync)
+        self.assertNotIn('-fobjc-arc', sync_apple)
+        self.assertIn(sync_apple[sync_apple.index('-o') + 1], s)   # the independent save archive codec is linked too
+        events = next(c for c in self.commands if Path(c[0]).name == 'clang' and '-o' in c and c[-1].endswith('session_events.c'))
+        self.assertIn(events[events.index('-o') + 1], s)   # session_events.c's object: pre-spawn boot_failed events under DM_EVENTS
+        self.assertEqual([Path(x).name for x in s if x.endswith('.swift')], [
+            'Launcher.swift', 'LauncherSettings.swift', 'LauncherRow.swift', 'LauncherUsers.swift', 'CloudSavePanel.swift', 'PrewarmUpload.swift',
+        ])
 
     def test_selected_file_modes_and_file_additions_and_removals_invalidate(self):
         self.pack()
@@ -348,6 +490,120 @@ class PackReuse(unittest.TestCase):
         self.key.unlink(); self.args.name = 'Renamed'   # no record of what the last pack left: nothing is reused
         self.pack(); self.assertEqual(signed() & bundles, bundles)
 
+    def test_a_change_time_that_moved_alone_reuses_what_has_the_packed_bytes(self):
+        # macOS moves the change time of a cloned bundle's files after the pack that cloned them, so the next pack never found them as recorded and signed the game again (Ocarina of
+        # Time, 36 GB: every second pack). Such a file is read and compared with the digest the key holds: the same bytes are reused, other bytes behind the same size and time are not
+        def signed(): return {Path(c[-1]).name for c in self.commands if '--sign' in c}
+        def moved(paths):   # their change times alone
+            for p in paths:
+                before = p.stat(); time.sleep(0.01); p.chmod(before.st_mode & 0o7777); after = p.stat()
+                self.assertNotEqual(before.st_ctime_ns, after.st_ctime_ns)
+                self.assertEqual((before.st_mode, before.st_size, before.st_mtime_ns), (after.st_mode, after.st_size, after.st_mtime_ns))
+        def same_stat(p, data):   # other bytes, the size and the modification time kept
+            st = p.stat(); p.write_bytes(data); os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns))
+        self.pack()
+        app = Path(self.args.out); res = app / 'Contents/Resources'
+        files = lambda: [p for p in (app / 'Contents/PlugIns').rglob('*') if p.is_file()]
+        self.assertEqual(json.loads(self.key.read_text())['seals']['Contents/PlugIns/GameData.bundle/Contents/Resources/romfs/marker'], hashlib.sha256(b'game').hexdigest())
+        moved(files()); self.assert_reused()   # the app as it is
+        self.assertEqual(json.loads(self.key.read_text())['app'], pack_app.inventory(app))   # and its times recorded anew: the next pack reads none of it
+        real, read = pack_app.digest, []
+        with mock.patch.object(pack_app, 'digest', lambda p: (read.append(Path(p)), real(p))[1]): self.assert_reused()
+        self.assertFalse([p for p in read if app in p.parents])
+        moved(files()); (self.tmp / 'dmhost').write_bytes(b'other host'); out = self.pack()   # the bundles, in a pack that changes the host
+        self.assertEqual(out.count('(reused, signed)'), 4); self.assertEqual(signed(), {'dmhost', app.name + '.partial'})
+        same_stat(res / 'romfs/marker', b'gamf'); (self.tmp / 'dmhost').write_bytes(b'third host'); out = self.pack()
+        self.assertEqual(out.count('(reused, signed)'), 3); self.assertIn('GameData.bundle', signed())
+        self.assertEqual((res / 'romfs/marker').read_bytes(), b'game')
+        same_stat(res / 'pso/gpu.mtl4a', b'archivf'); self.assert_repacked()   # with unchanged inputs too
+        self.assertEqual((res / 'pso/gpu.mtl4a').read_bytes(), b'archive')
+        moved([app / 'Contents/PlugIns/GameData.bundle']); self.assert_repacked()   # a folder has no bytes to compare
+        with mock.patch.object(pack_app, 'SEAL_READ', 2):   # a large file takes its digest from its bundle's signature: one that has none there is reused only with its times as recorded
+            self.args.name = 'Large'; self.pack()
+            self.assertNotIn('Contents/PlugIns/GameData.bundle/Contents/Resources/romfs/marker', json.loads(self.key.read_text())['seals'])
+            moved([res / 'romfs/marker']); (self.tmp / 'dmhost').write_bytes(b'fourth host'); out = self.pack()
+            self.assertEqual(out.count('(reused, signed)'), 3); self.assertIn('GameData.bundle', signed())
+        key = json.loads(self.key.read_text()); del key['seals']; self.key.write_text(json.dumps(key))   # a key from before the digests
+        moved(files()); self.assert_repacked()
+        self.assertEqual(signed() & {'GameData.bundle', 'ShaderLibraries.bundle', 'PipelineArchive.bundle', 'AddOnContent.bundle'}, {'GameData.bundle', 'ShaderLibraries.bundle', 'PipelineArchive.bundle', 'AddOnContent.bundle'})
+
+    def test_a_large_input_whose_change_time_alone_moved_is_read_and_taken_as_packed(self):
+        # the system moves the change times of the build folder's large files as well (Ocarina of Time's library image, minutes after its build): the RomFS image, the library image
+        # and the pipeline archive's files are keyed by their times, so each is read once and compared with the SHA-256 the last pack recorded; other bytes pack its bundle again
+        import romfs_image
+        image = self.tmp / 'RomFS.img'; romfs_image.pack(self.tmp / 'romfs', image); self.args.romfs = str(image)
+        lib = self.tmp / 'cache/b-0123456789ab'; lib.mkdir(parents=True)
+        for n, b in (('k_b.metallib', b'library'), ('k_b.json', b'{}'), ('k_b.metal', b'source'), ('inputs.tsv', b'stamp')): (lib / n).write_bytes(b)
+        self.assertTrue(pack_app.shader_lib.pack(str(lib), say=lambda m: None)); self.args.msl = str(lib); library = self.tmp / 'cache/b-0123456789ab.img'
+        archive = self.tmp / 'pso/gpu.mtl4a'
+        def signed(): return {Path(c[-1]).name for c in self.commands if '--sign' in c}
+        def moved(*paths):
+            for p in paths: before = p.stat().st_ctime_ns; time.sleep(0.01); p.chmod(p.stat().st_mode & 0o7777); self.assertNotEqual(p.stat().st_ctime_ns, before)
+        def reads():   # a reuse → the inputs it read whole
+            real, read = pack_app.digest, []
+            with mock.patch.object(pack_app, 'digest', lambda p: (read.append(Path(p)), real(p))[1]): self.assert_reused()
+            return {p for p in read if p in (image, library, archive)}
+        self.pack()
+        sources = json.loads(self.key.read_text())['sources']
+        self.assertEqual({k: v['sha256'] for k, v in sources.items() if Path(k) in (image, library, archive)}, {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in (image, library, archive)})
+        self.assertEqual(reads(), set())
+        for p in (image, library, archive):
+            with self.subTest(input=p.name):
+                moved(p); self.assertEqual(reads(), {p}); self.assertEqual(reads(), set())   # read once; the time it has now is in the record
+        moved(image, library, archive); (self.tmp / 'dmhost').write_bytes(b'other host'); out = self.pack()   # and in a pack that changes the host: every bundle cloned
+        self.assertEqual(out.count('(reused, signed)'), 4); self.assertEqual(signed(), {'dmhost', Path(self.args.out).name + '.partial'})
+        self.assertEqual(reads(), set())
+        st = archive.stat(); archive.write_bytes(b'archivf'); os.utime(archive, ns=(st.st_atime_ns, st.st_mtime_ns))   # other bytes behind the same size and time
+        out = self.pack(); self.assertEqual(out.count('(reused, signed)'), 3); self.assertIn('PipelineArchive.bundle', signed())
+        self.assertEqual((Path(self.args.out) / 'Contents/Resources/pso/gpu.mtl4a').read_bytes(), b'archivf')
+        key = json.loads(self.key.read_text()); del key['sources']; self.key.write_text(json.dumps(key))   # no digests in the record: an input is as packed only with its times as recorded,
+        out = self.pack(); self.assertEqual(out.count('(reused, signed)'), 2)   # which the two images, whose change times moved above, no longer have
+        self.assertEqual(signed() & {'GameData.bundle', 'ShaderLibraries.bundle', 'PipelineArchive.bundle'}, {'GameData.bundle', 'ShaderLibraries.bundle'})
+
+    def test_microphone_metadata_matches_the_supported_import(self):
+        module = self.tmp / 'patched/main.patched.bin'
+        cases = (
+            ('_ZN2nn5audio12ListAudioInsEPNS0_11AudioInInfoEi', False, False),
+            (pack_app.nso_syms._INPUT_STREAM_OPEN, True, False),
+            (pack_app.nso_syms._INPUT_STREAM_OPEN, False, True),
+            (pack_app.nso_syms._INPUT_STREAM_OPEN_EVENT, True, False),
+            (pack_app.nso_syms._INPUT_STREAM_OPEN_EVENT, False, True),
+            ('_ZN2nn5audio11OpenAudioInEPNS0_7AudioInEPNS_2os11SystemEventEPKcRKNS0_16AudioInParameterE', True, False),
+            ('_ZN2nn5audio11OpenAudioInEPNS0_7AudioInEPNS_2os11SystemEventEPKcRKNS0_16AudioInParameterE', False, True),
+            ('_ZN2nn5audio11OpenAudioInEPNS0_7AudioInEPKcRKNS0_16AudioInParameterE', False, True),
+            ('_ZN2nn5audio18OpenDefaultAudioInEPNS0_7AudioInEPNS_2os11SystemEventERKNS0_16AudioInParameterE', False, True),
+            ('_ZN2nn5audio18OpenDefaultAudioInEPNS0_7AudioInERKNS0_16AudioInParameterE', False, True),
+        )
+        for name, defined, supported in cases:
+            with self.subTest(name=name, defined=defined):
+                module.write_bytes(module_with_import(name, defined))
+                self.pack()
+                info = plistlib.loads((Path(self.args.out) / 'Contents/Info.plist').read_bytes())
+                self.assertEqual('NSMicrophoneUsageDescription' in info, supported)
+
+    def test_a_pack_that_stops_leaves_the_bundles_of_the_app_in_place_reusable(self):
+        # the usual moment a pack is stopped is while it signs: the app is the old one, and its record went with the attempt, so the next pack signed every bundle again (Ocarina of
+        # Time: 36 GB). The record is set aside instead, for the bundles alone
+        def signed(): return {Path(c[-1]).name for c in self.commands if '--sign' in c}
+        self.pack(); app = Path(self.args.out); aside = Path(self.args.out + '.key.replaced')
+        host = (app / 'Contents/MacOS/dmhost').read_bytes()
+        (self.tmp / 'dmhost').write_bytes(b'other host'); self.failed_tool = 'codesign'
+        with self.assertRaisesRegex(SystemExit, 'fixture codesign failed'): self.pack()
+        self.assertFalse(self.key.exists()); self.assertTrue(aside.is_file())
+        self.assertEqual((app / 'Contents/MacOS/dmhost').read_bytes(), host)   # the app in place is the old one
+        with self.assertRaisesRegex(SystemExit, 'fixture codesign failed'): self.pack()   # and again: the record stays aside
+        self.assertFalse(self.key.exists()); self.assertTrue(aside.is_file())
+        (self.tmp / 'dmhost').write_bytes(b'host'); self.failed_tool = None   # the inputs of the pack that finished: still a pack, never "reused" from a record set aside
+        out = self.pack()
+        self.assertNotIn('reused (inputs unchanged)', out); self.assertEqual(out.count('(reused, signed)'), 4)
+        self.assertEqual(signed(), {'dmhost', app.name + '.partial'})
+        self.assertTrue(self.key.is_file()); self.assertFalse(aside.exists())
+        self.assert_reused()
+        self.failed_tool = 'codesign'; self.args.name = 'Renamed'   # a bundle changed in the app since: made again, as from the key
+        with self.assertRaises(SystemExit): self.pack()
+        (app / 'Contents/Resources/romfs/marker').write_bytes(b'gamf'); self.failed_tool = None
+        out = self.pack(); self.assertEqual(out.count('(reused, signed)'), 3); self.assertIn('GameData.bundle', signed())
+
     def test_large_files_are_not_read_for_the_keys(self):
         # the shader libraries and the pipeline archive are keyed by stat, as the RomFS: a pack that changes only the host reads none of the game's data
         self.pack(); (self.tmp / 'dmhost').write_bytes(b'other host')
@@ -378,6 +634,46 @@ class PackReuse(unittest.TestCase):
         self.assertEqual((res / 'p1/romfs/data').read_bytes(), b'game2')
         (t / 'p1/msl/k.metallib').write_bytes(b'lib2')
         self.assertIn('step: shader libraries\n', self.pack())
+
+    def test_shaderless_entry_packs_the_rendering_programs_library(self):
+        t = self.tmp
+        self.args.msl = ''
+        self.args.pso = None
+        self.args.program = ['\t'.join(['1', *(str(t / d) for d in ('patched', 'romfs', 'msl', 'profile', 'html'))])]
+        self.pack()
+        res = Path(self.args.out) / 'Contents/Resources'
+        self.assertEqual(list((res / 'msl').iterdir()), [res / 'msl/p1'])
+        self.assertEqual((res / 'msl/p1/msl/k.metallib').read_bytes(), b'lib')
+        self.assertIn('DM_MSL_DIR=@R@/msl/p1', (res / 'dm/programs.tsv').read_text())
+
+    def test_program_shader_bundle_reuses_canonical_image_name(self):
+        library = self.tmp / 'b-abcdef012345'
+        shutil.copytree(self.tmp / 'msl', library)
+        self.assertTrue(pack_app.shader_lib.pack(library, say=lambda s: None))
+        program = ['1', *(str(self.tmp / p) for p in ('patched', 'romfs')), f'{library}.img', str(self.tmp / 'profile'), str(self.tmp / 'html')]
+        self.args.program = ['\t'.join(program)]
+        self.pack()
+        packed = Path(self.args.out) / 'Contents/PlugIns/ShaderLibraries.bundle/Contents/Resources/msl/p1'
+        self.assertEqual([p.name for p in packed.iterdir()], ['b-abcdef012345.img'])
+
+        program[3] = str(library)
+        self.args.program = ['\t'.join(program)]
+        self.assertIn('step: shader libraries (reused, signed)\n', self.pack())
+        self.assertEqual([p.name for p in packed.iterdir()], ['b-abcdef012345.img'])
+
+    def test_other_programs_romfs_beside_the_romfs(self):   # a NUP of several programs (scripts/pack_nup.py): romfs_programs/ beside the RomFS, in a data bundle of its own, where the host looks
+        t = self.tmp; (t / 'romfs_programs').mkdir(); (t / 'romfs_programs/0.img').write_bytes(b'switch 1 data')
+        self.pack()
+        res, plugins = Path(self.args.out) / 'Contents/Resources', Path(self.args.out) / 'Contents/PlugIns'
+        self.assertTrue((res / 'romfs_programs').is_symlink())
+        self.assertEqual((res / 'romfs_programs').resolve(), (plugins / 'GameDataPrograms.bundle/Contents/Resources/romfs_programs').resolve())
+        self.assertEqual((res / 'romfs_programs/0.img').read_bytes(), b'switch 1 data')
+        self.assert_reused()
+        (t / 'romfs_programs/0.img').write_bytes(b'switch 1 data, updated')
+        self.assertIn("step: other programs' game files\n", self.pack())
+        self.assertEqual((res / 'romfs_programs/0.img').read_bytes(), b'switch 1 data, updated')
+        shutil.rmtree(t / 'romfs_programs'); self.pack()
+        self.assertFalse((res / 'romfs_programs').exists() or (plugins / 'GameDataPrograms.bundle').exists())
 
     def test_unpacked_files_and_unselected_split_pairs_do_not_invalidate(self):
         self.pack()
@@ -417,6 +713,11 @@ class PackReuse(unittest.TestCase):
                 self.assertEqual((Path(self.args.out) / 'Contents/Info.plist').read_bytes(), before)
                 self.failed_tool = None
         self.assert_repacked()
+
+    def test_failed_icon_stops_before_build_and_copies(self):
+        self.failed_tool = 'sips'
+        with self.assertRaisesRegex(SystemExit, 'fixture sips failed'): self.pack()
+        self.assertFalse(any('-o' in c or '--sign' in c or c[0] == '/bin/cp' for c in self.commands))
 
     def test_failed_atomic_replacement_drops_key_and_keeps_old_app(self):
         self.pack(); before = (Path(self.args.out) / 'Contents/Info.plist').read_bytes()
@@ -479,6 +780,43 @@ class PackReuse(unittest.TestCase):
         self.assert_repacked()
 
 
+class Sign(unittest.TestCase):
+    def setUp(self):
+        self.app = Path(tempfile.mkdtemp(dir=TEST_ROOT)).resolve() / 'Game.app'; self.addCleanup(shutil.rmtree, self.app.parent)
+        (self.app / 'Contents/MacOS').mkdir(parents=True)
+        self.bundles = [self.app / 'Contents/PlugIns' / f'{n}.bundle' for n in ('GameData', 'ShaderLibraries')]
+        for b in self.bundles: b.mkdir(parents=True)
+
+    def test_new_bundles_are_signed_at_once_and_one_codesign_refuses_again_alone(self):
+        # codesign reads a bundle on one core: the new data bundles' runs overlap (Ocarina of Time's shader libraries and pipeline archive: 70 s one after the other, 38 s together);
+        # one refused for a copied file's Finder information is signed again after the others, then the host and the app, in that order
+        calls, lock, together = [], threading.Lock(), threading.Barrier(2, timeout=20)
+        def run(cmd):
+            target = Path(str(cmd[-1])).name
+            if str(cmd[0]) != 'codesign': return ''
+            with lock: calls.append(target); n = calls.count(target)
+            if target.endswith('.bundle') and n == 1:
+                together.wait()   # times out, and fails the test, unless both runs are under way
+                if target == 'ShaderLibraries.bundle': raise SystemExit('codesign failed (1): resource fork, Finder information, or similar detritus not allowed')
+            return ''
+        with mock.patch.object(pack_app, 'run', run), mock.patch.object(pack_app.subprocess, 'run') as cleared:
+            pack_app.sign(self.app, '-', 'codesign', self.bundles)
+        self.assertEqual(sorted(calls[:2]), ['GameData.bundle', 'ShaderLibraries.bundle'])
+        self.assertEqual(calls[2:], ['ShaderLibraries.bundle', 'dmhost', 'Game.app'])
+        self.assertEqual([c.args[0][:2] for c in cleared.call_args_list], [['xattr', '-cr']])   # the attributes cleared once, for the one refused
+
+    def test_another_failure_stops_the_pack(self):
+        def run(cmd):
+            if Path(str(cmd[-1])).name == 'GameData.bundle': raise SystemExit('codesign failed (1): no identity found')
+            return ''
+        with mock.patch.object(pack_app, 'run', run), self.assertRaisesRegex(SystemExit, 'no identity found'): pack_app.sign(self.app, 'X', 'codesign', self.bundles)
+
+    def test_no_new_bundle(self):   # a pack that reused them all: the host, then the app
+        calls = []
+        with mock.patch.object(pack_app, 'run', lambda cmd: calls.append(Path(str(cmd[-1])).name) or ''): pack_app.sign(self.app, '-', 'codesign')
+        self.assertEqual(calls, ['dmhost', 'Game.app'])
+
+
 @unittest.skipUnless(sys.platform == 'darwin' and shutil.which('codesign'), 'needs macOS (clang, codesign, sips, iconutil)')
 class App(unittest.TestCase):
     @classmethod
@@ -511,6 +849,21 @@ class App(unittest.TestCase):
                                    '--tables', str(t / 'profile'), '--font', str(t / 'font'), '--aoc', str(t / 'aoc'), '--pso', str(t / 'pso'), '--env-file', str(t / 'env.txt'), '--settings', str(t / 'launcher.json'), '--title-id', TID.lower(),
                                    '--name', 'Game: Test', '--version', '1.0.1', '--lang', 'fr', '--marker', 'region_common/audio/edward.bfsar', '--icon', str(t / 'icon.jpg'),
                                    '--category', 'public.app-category.games'])
+        # Bundle variants share the launcher sources. Keep the linker output so each pack can still sign its own copy.
+        build_launcher = pack_app.build_launcher
+        launcher = t / 'launcher-fixture'
+        launcher_inputs = None
+
+        def build_fixture(out, *inputs):
+            nonlocal launcher_inputs
+            if inputs == launcher_inputs:
+                shutil.copy(launcher, out)
+            else:
+                build_launcher(out, *inputs)
+                shutil.copy(out, launcher)
+                launcher_inputs = inputs
+
+        cls.enterClassContext(mock.patch.object(pack_app, 'build_launcher', build_fixture))
         with contextlib.redirect_stdout(io.StringIO()): pack_app.pack(cls.args)
 
     @classmethod
@@ -571,9 +924,25 @@ class App(unittest.TestCase):
         self.assertEqual((p['CFBundleExecutable'], p['CFBundleName'], p['CFBundleIdentifier'], p['CFBundleShortVersionString']), ('nxnative', 'Game: Test', 'org.nxnative.01008cf01baac000', '1.0.1'))
         self.assertEqual((p['DMTitleID'], p['DMLanguage'], p['DMRomfsMarker'], p['CFBundleIconFile']), (TID, 'fr', 'region_common/audio/edward.bfsar', 'AppIcon'))
         self.assertIs(p['LSSupportsGameMode'], False)   # macOS's Game Mode holds the GPU at its lowest clock (frame-rate.md)
-        self.assertEqual(p['DMSettings'], [])   # launcher.json's settings, as the saved choices they accept: none here
+        self.assertNotIn('DMSettings', p)   # launcher.json is the single source of truth; no duplicate Info.plist rules
         self.assertRegex(p['DMCommit'], r'^[0-9a-f]{12}(\+dirty)?$')   # the packing checkout (scripts/bug_report.py, the host's start line)
         self.assertEqual(p['DMChain'], '0123456789ab')   # the chain of the libraries packed (msl/b-<chain>)
+
+    def test_library_given_as_its_image(self):
+        lib = self.tmp / 'packed/b-0123456789ab'
+        shutil.copytree(self.tmp / 'cache/b-0123456789ab', lib)
+        self.assertTrue(pack_app.shader_lib.pack(lib, say=lambda s: None))
+        self.assertFalse(lib.exists())
+        app = self.tmp / 'Image.app'
+        with contextlib.redirect_stdout(io.StringIO()):
+            pack_app.pack(types.SimpleNamespace(**{**vars(self.args), 'out': str(app), 'msl': f'{lib}.img'}))
+        contents = app / 'Contents'
+        msl = contents / 'Resources/msl'
+        self.assertEqual([p.name for p in msl.iterdir()], ['b-0123456789ab.img'])
+        self.assertEqual(plistlib.loads((contents / 'Info.plist').read_bytes())['DMChain'], '0123456789ab')
+        self.assertTrue(msl.is_symlink())
+        self.assertEqual(msl.resolve(), contents / 'PlugIns/ShaderLibraries.bundle/Contents/Resources/msl')
+        subprocess.run(['codesign', '--verify', '--deep', '--strict', app], check=True, capture_output=True)
 
     def test_packed_language_is_the_lists(self):   # --lang a game lacks: the Game language row's default (settings.py: the game's first), with or without the window
         with tempfile.TemporaryDirectory(dir=TEST_ROOT) as d:
@@ -586,13 +955,14 @@ class App(unittest.TestCase):
             self.assertEqual(pack_app.info_plist(a, '14.0', None)['DMLanguage'], 'fr')   # no list: --lang as given
 
     def test_saved_choices(self):
-        """launcher.<VAR> in the app's preferences domain, as a front end or a settings window saves it: used from Finder or the Dock, checked against this build's settings,
-        after the launch environment, the player's env.txt and the bundle's, and ignored with DM_SAVED_CHOICES=0"""
+        """launcher.<VAR> in the app's preferences domain and launcher.json's tested defaults share the same precedence on no-window launches:
+        launch environment > player env.txt > bundle env.txt > saved choices (ignored with DM_SAVED_CHOICES=0) > launcher.json defaults, without writing preferences"""
         domain = f'org.nxnative.test.{uuid.uuid4().hex}'   # never a real game's domain
         listed = {'schema': 1, 'game': TID, 'settings': [
             {'env': 'DM_FPS_TARGET', 'kind': 'choice', 'section': 'Game', 'label': 'Frame rate', 'note': '', 'default': '60', 'options': [['30', '30 fps'], ['60', '60 fps']]},
             {'env': 'DM_RENDER_SCALE', 'kind': 'range', 'section': 'Game', 'label': 'Render scale', 'note': '', 'default': '1.0', 'min': 0.5, 'max': 1.0, 'step': 0.05},
             {'env': 'DM_FPS_HOLD', 'kind': 'toggle', 'section': 'Performance', 'label': 'Hold', 'note': '', 'default': 'on', 'on': 'on', 'off': 'off'},
+            {'env': 'DM_UPSCALER', 'kind': 'choice', 'section': 'Game', 'label': 'Upscaler', 'note': '', 'default': 'metalfx', 'options': [['game', 'Game'], ['metalfx', 'MetalFX']]},
             {'env': 'DM_LANG', 'kind': 'choice', 'section': 'Game', 'label': 'Language', 'note': '', 'default': 'fr', 'options': [['fr', 'French'], ['ja', 'Japanese']]},
             {'env': 'DM_BOTH', 'kind': 'choice', 'section': 'Game', 'label': 'Both', 'note': '', 'default': 'bundle', 'options': [['bundle', 'b'], ['player', 'p'], ['saved', 's']]},
             {'env': 'DM_BAKED', 'kind': 'toggle', 'section': 'Game', 'label': 'Baked', 'note': '', 'default': '1', 'on': '1', 'off': '0'}]}
@@ -612,34 +982,167 @@ class App(unittest.TestCase):
         def save(key, *value): subprocess.run(['defaults', 'write', domain, f'launcher.{key}', *value], check=True)
         try:
             app = pack('Saved', listed)
-            self.assertEqual(plistlib.loads((app / 'Contents/Info.plist').read_bytes())['DMSettings'][:3],
-                             [{'env': 'DM_FPS_TARGET', 'values': ['30', '60']}, {'env': 'DM_RENDER_SCALE', 'min': 0.5, 'max': 1.0}, {'env': 'DM_FPS_HOLD', 'values': ['on', 'off']}])
+            self.assertNotIn('DMSettings', plistlib.loads((app / 'Contents/Info.plist').read_bytes()))
             for key, value in [('DM_FPS_TARGET', '30'), ('DM_RENDER_SCALE', '0.75'), ('DM_FPS_HOLD', 'maybe'), ('DM_LANG', 'ja'), ('DM_BOTH', 'saved'), ('DM_BAKED', '0')]: save(key, '-string', value)
             save('DM_OPMODE', '-string', '0')   # not one of this build's settings
-            r = run(app)   # from Finder or the Dock: no environment of its own
-            self.assertEqual((r['DM_FPS_TARGET'], r['DM_RENDER_SCALE'], r.get('DM_FPS_HOLD')), ('30', '0.75', None))   # a value the toggle never takes is ignored
+            r = run(app)   # DM_LAUNCHER=0: saved choices and launcher.json defaults apply without writing preferences
+            self.assertEqual((r['DM_FPS_TARGET'], r['DM_RENDER_SCALE'], r['DM_FPS_HOLD'], r['DM_UPSCALER']), ('30', '0.75', 'on', 'metalfx'))   # invalid toggle falls back to default; unset setting gets launcher.json default
             self.assertEqual(r['DM_LANG'], 'ja')   # a saved choice before the packed language
             self.assertEqual((r['DM_BOTH'], r['DM_BAKED']), ('player', '1'))   # the player's env.txt and the bundle's win over a saved choice
             self.assertNotIn('DM_OPMODE', r)
             self.assertEqual((r['DM_ENV_FILE_KEYS'], r['DM_ENV_LAUNCH_KEYS']), ('DM_BOTH DM_BAKED', ''))   # what the settings window keeps: the env files' variables
-            r = run(app, DM_FPS_TARGET='60', DM_RENDER_SCALE='0.5')   # a front end's launch overrides: they win, and are not saved
-            self.assertEqual((r['DM_FPS_TARGET'], r['DM_RENDER_SCALE']), ('60', '0.5'))
-            self.assertEqual(r['DM_ENV_LAUNCH_KEYS'], 'DM_FPS_TARGET DM_RENDER_SCALE')   # the window shows them fixed ("Set at launch")
-            r = run(app, args=['--no-launcher'], DM_LAUNCHER='1')   # open <app> --args --no-launcher: no window, the saved choices
-            self.assertEqual(r['DM_FPS_TARGET'], '30')
+            self.assertNotEqual(subprocess.run(['defaults', 'read', domain, 'launcher.DM_UPSCALER'], capture_output=True).returncode, 0)   # defaults are not persisted on no-window launch
+            r = run(app, DM_FPS_TARGET='60', DM_RENDER_SCALE='0.5', DM_UPSCALER='game')   # a front end's launch overrides win over saved choices and launcher.json defaults, and are not saved
+            self.assertEqual((r['DM_FPS_TARGET'], r['DM_RENDER_SCALE'], r['DM_UPSCALER']), ('60', '0.5', 'game'))
+            self.assertEqual(r['DM_ENV_LAUNCH_KEYS'], 'DM_FPS_TARGET DM_RENDER_SCALE DM_UPSCALER')   # the window shows them fixed ("Set at launch")
+            r = run(app, args=['--no-launcher'], DM_LAUNCHER='1')   # open <app> --args --no-launcher: no window, saved choices + launcher.json defaults
+            self.assertEqual((r['DM_FPS_TARGET'], r['DM_UPSCALER']), ('30', 'metalfx'))
             self.assertEqual(subprocess.run(['defaults', 'read', domain, 'launcher.DM_FPS_TARGET'], capture_output=True, text=True).stdout.strip(), '30')
+            subprocess.run(['defaults', 'write', domain, 'window.show', '-bool', 'false'], check=True)
+            r = run(app, DM_LAUNCHER='1')   # "Show this window at launch" off: same resolved saved choices + launcher.json defaults
+            self.assertEqual((r['DM_FPS_TARGET'], r['DM_UPSCALER']), ('30', 'metalfx'))
+            subprocess.run(['defaults', 'delete', domain, 'window.show'], check=True)
             r = run(app, DM_SAVED_CHOICES='0')
-            self.assertEqual((r.get('DM_FPS_TARGET'), r.get('DM_RENDER_SCALE'), r['DM_LANG']), (None, None, 'fr'))
-            save('DM_RENDER_SCALE', '-float', '0.75')   # not a string
-            self.assertNotIn('DM_RENDER_SCALE', run(app))
-            save('DM_RENDER_SCALE', '-string', ' 0.75')   # a number the iPhone's settings screen would not take either
-            self.assertNotIn('DM_RENDER_SCALE', run(app))
-            save('DM_RENDER_SCALE', '-string', '0x1p-1')   # hex, which neither side takes (Setting.accepts)
-            self.assertNotIn('DM_RENDER_SCALE', run(app))
+            self.assertEqual((r['DM_FPS_TARGET'], r['DM_RENDER_SCALE'], r['DM_LANG'], r['DM_UPSCALER']), ('60', '1.0', 'fr', 'metalfx'))
+            self.assertEqual(subprocess.run(['defaults', 'read', domain, 'launcher.DM_FPS_TARGET'], capture_output=True, text=True).stdout.strip(), '30')
+            save('DM_RENDER_SCALE', '-float', '0.75')   # not a string -> falls back to launcher.json default
+            self.assertEqual(run(app)['DM_RENDER_SCALE'], '1.0')
+            save('DM_RENDER_SCALE', '-string', ' 0.75')   # a padded number Setting.accepts rejects -> falls back to default
+            self.assertEqual(run(app)['DM_RENDER_SCALE'], '1.0')
+            save('DM_RENDER_SCALE', '-string', '0x1p-1')   # hex Setting.accepts rejects -> falls back to default
+            self.assertEqual(run(app)['DM_RENDER_SCALE'], '1.0')
             listed['settings'][0]['options'] = [['60', '60 fps']]; listed['settings'][0]['default'] = '60'   # a rebuild that no longer offers 30 fps
             r = run(pack('Rebuilt', listed))
-            self.assertEqual((r.get('DM_FPS_TARGET'), r['DM_LANG']), (None, 'ja'))   # the host's tested default; the other saved choices still hold
+            self.assertEqual((r['DM_FPS_TARGET'], r['DM_LANG']), ('60', 'ja'))   # falls back to the new build's tested default; the other saved choices still hold
             self.assertIn('saved choice DM_FPS_TARGET=30 ignored', (self.tmp / f'home/Library/Logs/nxnative/{TID}.log').read_text())
+        finally:
+            subprocess.run(['defaults', 'delete', domain], capture_output=True)
+            Path(os.path.expanduser(f'~/Library/Preferences/{domain}.plist')).unlink(missing_ok=True)
+
+    def test_saved_controls(self):
+        """launcher.DM_KEYMAP and launcher.DM_PAD_MAP: saved choices validated whole by input_map_valid() (input_map.h) across both
+        apps without launcher.json and apps with launcher.json; launch env > player env.txt > saved choices, and DM_SAVED_CHOICES=0 ignores them."""
+        domain = f'org.nxnative.test.{uuid.uuid4().hex}'   # never a real game's domain
+        listed = {'schema': 1, 'game': TID, 'settings': [
+            {'env': 'DM_FPS_TARGET', 'kind': 'choice', 'section': 'Game', 'label': 'Frame rate', 'note': '', 'default': '60', 'options': [['30', '30 fps'], ['60', '60 fps']]},
+        ]}
+        (self.tmp / 'controls_settings.json').write_text(json.dumps(listed))
+        a = types.SimpleNamespace(**vars(self.args)); a.out = str(self.tmp / 'Controls.app'); a.icon = None; a.bundle_id = domain
+        with mock.patch.object(pack_app, 'sign', lambda *x: None), mock.patch('sys.stdout'): pack_app.pack(a)   # no launcher.json
+        b = types.SimpleNamespace(**vars(self.args)); b.out = str(self.tmp / 'ControlsWithSettings.app'); b.icon = None; b.bundle_id = domain; b.settings = str(self.tmp / 'controls_settings.json')
+        with mock.patch.object(pack_app, 'sign', lambda *x: None), mock.patch('sys.stdout'): pack_app.pack(b)   # with launcher.json (Swift LauncherModel runs too)
+        app, app_with_settings = Path(a.out), Path(b.out)
+        log = self.tmp / f'home/Library/Logs/nxnative/{TID}.log'
+
+        def run(target=app, **env):
+            p = self.launch(app=target, **env); out = p.communicate(timeout=30)[0].decode()
+            self.assertEqual(p.returncode, 7, out)
+            return self.host_run(), log.read_text()
+
+        def save(key, *value): subprocess.run(['defaults', 'write', domain, f'launcher.{key}', *value], check=True)
+        sup_env = self.tmp / f'home/Library/Application Support/nxnative/{TID}/env.txt'
+        try:
+            r, text = run()
+            self.assertEqual((r.get('DM_KEYMAP'), r.get('DM_PAD_MAP')), (None, None))
+            save('DM_KEYMAP', '-string', 'A=40,B=38,RUp=126,SL=18'); save('DM_PAD_MAP', '-string', 'A=B,B=A,X=Y,Y=X')
+            r, text = run()
+            self.assertEqual((r['DM_KEYMAP'], r['DM_PAD_MAP']), ('A=40,B=38,RUp=126,SL=18', 'A=B,B=A,X=Y,Y=X'))
+            self.assertIn('launcher: env DM_KEYMAP=A=40,B=38,RUp=126,SL=18 (saved choice)', text)
+            # Also verified through Swift LauncherModel (launcher.json present, --no-launcher and window.show=false)
+            save('DM_FPS_TARGET', '-string', '30')
+            r, text = run(app_with_settings, DM_LAUNCHER='0')
+            self.assertEqual((r['DM_FPS_TARGET'], r['DM_KEYMAP'], r['DM_PAD_MAP']), ('30', 'A=40,B=38,RUp=126,SL=18', 'A=B,B=A,X=Y,Y=X'))
+            subprocess.run(['defaults', 'write', domain, 'window.show', '-bool', 'false'], check=True)
+            r, text = run(app_with_settings, DM_LAUNCHER='1')
+            self.assertEqual((r['DM_FPS_TARGET'], r['DM_KEYMAP'], r['DM_PAD_MAP']), ('30', 'A=40,B=38,RUp=126,SL=18', 'A=B,B=A,X=Y,Y=X'))
+            subprocess.run(['defaults', 'delete', domain, 'window.show'], check=True)
+            # Launch override wins and is recorded in DM_ENV_LAUNCH_KEYS
+            r, text = run(app_with_settings, DM_KEYMAP='X=7')
+            self.assertEqual((r['DM_KEYMAP'], r['DM_PAD_MAP']), ('X=7', 'A=B,B=A,X=Y,Y=X'))
+            self.assertIn('DM_KEYMAP', r['DM_ENV_LAUNCH_KEYS'].split())
+            self.assertIn('saved choice DM_KEYMAP=A=40,B=38,RUp=126,SL=18 not used: DM_KEYMAP=X=7 is set', text)
+            # Player env.txt wins over saved choice
+            sup_env.parent.mkdir(parents=True, exist_ok=True); sup_env.write_text('DM_PAD_MAP=Y=X\n')
+            try:
+                r, text = run()
+                self.assertEqual((r['DM_KEYMAP'], r['DM_PAD_MAP']), ('A=40,B=38,RUp=126,SL=18', 'Y=X'))
+                self.assertIn('saved choice DM_PAD_MAP=A=B,B=A,X=Y,Y=X not used', text)
+            finally: sup_env.unlink()
+            # DM_SAVED_CHOICES=0 ignores saved controls while keeping them stored
+            r, text = run(DM_SAVED_CHOICES='0')
+            self.assertEqual((r.get('DM_KEYMAP'), r.get('DM_PAD_MAP')), (None, None))
+            self.assertIn('saved controls ignored (DM_SAVED_CHOICES=0)', text)
+            self.assertEqual(subprocess.run(['defaults', 'read', domain, 'launcher.DM_KEYMAP'], capture_output=True, text=True).stdout.strip(), 'A=40,B=38,RUp=126,SL=18')
+            # Invalid values (including modifier-only keycode 56) are ignored whole; valid peer still applies
+            for bad in ('Q=1', 'A=40,Q=1', 'A=128', 'A=56', 'A=63', 'A=abc', 'A=LUp'):
+                with self.subTest(bad=bad):
+                    save('DM_KEYMAP', '-string', bad)
+                    r, text = run()
+                    self.assertNotIn('DM_KEYMAP', r)
+                    self.assertEqual(r['DM_PAD_MAP'], 'A=B,B=A,X=Y,Y=X')
+                    self.assertIn(f'saved choice DM_KEYMAP={bad} ignored: the host does not take it', text)
+            for bad in ('A=40', 'A=LUp', 'SL=A', ''):
+                with self.subTest(bad_pad=bad):
+                    save('DM_PAD_MAP', '-string', bad)
+                    r, text = run()
+                    self.assertNotIn('DM_PAD_MAP', r)
+                    self.assertIn(f'saved choice DM_PAD_MAP={bad} ignored', text)
+            save('DM_PAD_MAP', '-float', '1.5')
+            r, text = run()
+            self.assertNotIn('DM_PAD_MAP', r)
+            self.assertIn('saved choice for DM_PAD_MAP ignored: not a string', text)
+        finally:
+            subprocess.run(['defaults', 'delete', domain], capture_output=True)
+            Path(os.path.expanduser(f'~/Library/Preferences/{domain}.plist')).unlink(missing_ok=True)
+
+    def test_local_users_preserve_primary_cloud_identity(self):
+        """Mac launcher reads account.user from app preferences, validates against <DM_SAVE>.users, respects DM_USER and DM_SAVE overrides,
+        keeps DM_SAVE on the title's save root (so pso_user.tsv stays shared), and leaves extra local users outside Easy's primary-user cloud history."""
+        domain = f'org.nxnative.test.{uuid.uuid4().hex}'
+        app = self.tmp / 'Users.app'; shutil.rmtree(app, ignore_errors=True)
+        args = argparse.Namespace(**{**vars(self.args), 'out': str(app), 'bundle_id': domain})
+        with contextlib.redirect_stdout(io.StringIO()): pack_app.pack(args)
+        home = self.tmp / 'home-users'; sup = home / f'Library/Application Support/nxnative/{TID}'
+        cloud = self.tmp / 'cloud-users'; custom_save = self.tmp / 'custom-save/save'
+        (sup / 'save').mkdir(parents=True, exist_ok=True)
+        (sup / 'save_user2').mkdir(parents=True, exist_ok=True)
+        (sup / 'save/p1.bin').write_bytes(b'user1-data')
+        (sup / 'save_user2/p2.bin').write_bytes(b'user2-data')
+        (sup / 'save.users').write_text('nxnative-users-2 03\nname 2 Alice\n')
+        custom_save.mkdir(parents=True, exist_ok=True)
+        (custom_save.parent / 'save.users').write_text('nxnative-users-2 05\nname 3 Carol\n')
+
+        def run(**extra):
+            env = dict(HOME=str(home), PATH='/usr/bin:/bin', DM_LAUNCHER='0', **extra)
+            p = subprocess.run([app / 'Contents/MacOS/nxnative'], env=env, capture_output=True, text=True, timeout=30)
+            self.assertEqual(p.returncode, 7, p.stderr)
+            return dict(line.split('=', 1) for line in (home / 'host_run.txt').read_text().splitlines() if '=' in line)
+
+        try:
+            subprocess.run(['defaults', 'write', domain, 'account.user', '-string', '2'], check=True)
+            subprocess.run(['defaults', 'write', domain, 'cloudSaves.folder', '-string', str(cloud)], check=True)
+            r = run()
+            self.assertEqual(r.get('DM_USER'), '2')
+            self.assertEqual(r.get('DM_SAVE'), str(sup / 'save'))
+            self.assertNotIn('DM_SAVE_SYNC', r)
+            self.assertFalse((cloud / TID / 'save_user2.dmsync').exists())
+            self.assertEqual((sup / 'save_user2/p2.bin').read_bytes(), b'user2-data')
+            self.assertFalse((cloud / TID / 'save.dmsync').exists())
+            # Launch DM_USER=1 overrides saved account.user=2 without enabling the excluded mutable protocol
+            r = run(DM_USER='1')
+            self.assertEqual(r.get('DM_USER'), '1')
+            self.assertFalse((cloud / TID / 'save.dmsync').exists())
+            # Unregistered saved slot (3) or invalid slot (9) falls back to User 1 (DM_USER unset)
+            subprocess.run(['defaults', 'write', domain, 'account.user', '-string', '3'], check=True)
+            r = run(DM_SAVE_SYNC='0')
+            self.assertNotIn('DM_USER', r)
+            # DM_SAVE override reads its own <DM_SAVE>.users registry (where slot 3 IS registered)
+            r = run(DM_SAVE=str(custom_save), DM_SAVE_SYNC='0')
+            self.assertEqual(r.get('DM_SAVE'), str(custom_save))
+            self.assertEqual(r.get('DM_USER'), '3')
+            subprocess.run(['defaults', 'write', domain, 'account.user', '-string', '9'], check=True)
+            r = run(DM_SAVE_SYNC='0')
+            self.assertNotIn('DM_USER', r)
         finally:
             subprocess.run(['defaults', 'delete', domain], capture_output=True)
             Path(os.path.expanduser(f'~/Library/Preferences/{domain}.plist')).unlink(missing_ok=True)
@@ -660,7 +1163,10 @@ class App(unittest.TestCase):
         self.assertEqual((r['DM_ROMFS'], r['DM_MSL_DIR'], r['DM_NVN_SHMAP'], r['DM_FONT_DIR'], r['DM_AOC_DIR']),
                          (str(res / 'romfs'), str(res / 'msl'), str(res / 'dm/shader_map.tsv'), str(res / 'dm/font'), str(res / 'aoc')))
         self.assertEqual(r['DM_PSO_BUNDLE'], str(res / 'pso'))   # the pipeline archive made offline, as the iOS app's main.m sets it
+        self.assertEqual(r['DM_NVN_MISSING_KEYS'], str(sup / 'shader_missing.txt'))   # beside the save, not in the log folder: the log is renamed at every start
         self.assertEqual((r['DM_SAVE'], r['DM_TEMP'], r['DM_ROOT'], r['cwd']), (str(sup / 'save'), str(sup / 'temp'), str(sup), str(sup)))   # pso_user.tsv goes beside save/
+        self.assertEqual(r['DM_ALBUM_DIR'], str(home / f'Pictures/nxnative/{TID}'))
+        self.assertFalse((home / f'Pictures/nxnative/{TID}').exists())   # created lazily on first SaveScreenshot
         self.assertEqual((r['DM_WINDOW'], r['DM_AUDIO'], r['DM_LANG']), ('1', '1', 'ja'))   # the caller's DM_LANG wins over the packed language
         self.assertEqual((r['DM_BAKED'], r['DM_BOTH']), ('1', 'player'))   # the player's env.txt before the bundle's
         self.assertTrue((sup / 'save').is_dir()); self.assertTrue((sup / 'temp').is_dir())
@@ -668,6 +1174,29 @@ class App(unittest.TestCase):
         p = self.launch(); p.communicate(timeout=30)
         self.assertIn('standin host output', (logs / f'{TID}.prev.log').read_text())
         self.assertEqual(self.host_run()['DM_LANG'], 'fr')   # Info.plist DMLanguage
+
+    def test_missing_shader_outlives_the_logs(self):   # issue #1519: a key a session reported is still there for the next --seen-shaders build after two more starts, which replace both logs
+        home, key = self.tmp / 'home', 'a' * 16
+        logs = home / 'Library/Logs/nxnative'
+        (home / f'Library/Application Support/nxnative/{TID}').mkdir(parents=True, exist_ok=True)
+        (home / f'Library/Application Support/nxnative/{TID}/shader_missing.txt').unlink(missing_ok=True)
+        for name in (f'{TID}.log', f'{TID}.prev.log'): (logs / name).unlink(missing_ok=True)
+        table = self.tmp / 'seen-profile'; table.mkdir(exist_ok=True)
+        (table / 'shader_map.tsv').write_text(f'p.bin\t0\tpixel\t{key}\tsrc\np.bin\t1\tpixel\t{"b" * 16}\tsrc\n')
+        (table / 'shader_seen.tsv').write_text(f'{"b" * 16}\tpixel\n')
+        g = types.SimpleNamespace(table=lambda n: table / n)
+
+        def keys():
+            with mock.patch.dict(os.environ, {'HOME': str(home)}), mock.patch.object(nsp, 'say'):
+                work = self.tmp / 'no-such-build-folder'
+                return nsp.seen_keys(g, self.tmp / 'seen-shader', nsp.seen_logs(work, int(TID, 16)), nsp.seen_lists(work, int(TID, 16)))
+
+        for say in (key, None, None):   # the session that reaches the area, then two starts that report nothing
+            p = self.launch(STANDIN_MISSING=say) if say else self.launch(); p.communicate(timeout=30)
+            self.assertEqual(p.returncode, 7)
+        for name in (f'{TID}.log', f'{TID}.prev.log'): self.assertNotIn(key, (logs / name).read_text())   # both logs have moved on
+        shutil.rmtree(self.tmp / 'seen-shader', ignore_errors=True)   # not from the last build's own list
+        self.assertEqual(keys(), [key, 'b' * 16])
 
     def test_sigterm(self):   # forwarded to the host, whose exit code comes back
         p = self.launch(wait=True)
@@ -684,9 +1213,16 @@ class App(unittest.TestCase):
         r = broken / 'Contents/Resources/romfs'
         shutil.rmtree(r.resolve() if r.is_symlink() else r)   # the data itself: in its data bundle, behind the link
         (self.tmp / 'home/alert.txt').unlink(missing_ok=True)
-        p = subprocess.run([broken / 'Contents/MacOS/nxnative'], env=dict(HOME=str(self.tmp / 'home'), PATH=f'{self.tmp / "bin"}:/usr/bin:/bin'), capture_output=True, text=True, timeout=30)
+        events = self.tmp / 'home/events.jsonl'; events.unlink(missing_ok=True)
+        p = subprocess.run([broken / 'Contents/MacOS/nxnative'], env=dict(HOME=str(self.tmp / 'home'), PATH=f'{self.tmp / "bin"}:/usr/bin:/bin', DM_EVENTS=str(events)), capture_output=True, text=True, timeout=30)
         self.assertEqual(p.returncode, 1)
         self.assertIn('game data inside this app is missing', (self.tmp / 'home/alert.txt').read_text())
+        rows = [json.loads(ln) for ln in events.read_text().splitlines()]
+        self.assertEqual(len(rows), 1)
+        self.assertEqual((rows[0]['schema'], rows[0]['ev'], rows[0]['outcome'], rows[0]['title_id'], rows[0]['version']), (1, 'end', 'boot_failed', TID, '1.0.1'))
+        self.assertEqual(rows[0]['chain'], '0123456789ab')
+        self.assertIsInstance(rows[0]['t'], (int, float))
+        self.assertIsInstance(rows[0]['pid'], int)
 
     def test_data_bundles(self):
         # the game's files sit in signed nested bundles (Contents/PlugIns/<name>.bundle) behind links in Resources, and the app's signature holds them by hash
@@ -714,6 +1250,33 @@ class App(unittest.TestCase):
         data = out / 'Contents/Resources/romfs/region_common/audio/edward.bfsar'; data.write_bytes(b'snf')
         self.assertEqual(pack().count('(reused, signed)'), 3)
         self.assertEqual(data.read_bytes(), b'snd')
+
+    def test_data_bundles_repacked_after_their_change_times_moved(self):
+        # codesign's own record of a large file (CodeResources, files2: its SHA-256) is the digest the key holds for it: after its change time alone moved, as macOS moves a cloned
+        # bundle's, the app is reused as it is and the bundle is cloned again with its signature; with other bytes behind the same size and time it is made again
+        out, host, romfs = self.tmp / 'Moved.app', self.tmp / 'host-moved', self.tmp / 'romfs-large'
+        subprocess.run(['xcrun', 'clang', '-arch', 'arm64', '-O2', '-o', host, self.tmp / 'host.c'], check=True)
+        shutil.copytree(self.tmp / 'romfs', romfs)
+        large = os.urandom(pack_app.SEAL_READ + 1); (romfs / 'region_common/audio/edward.bfsar').write_bytes(large)
+        args = argparse.Namespace(**{**vars(self.args), 'out': str(out), 'romfs': str(romfs)})
+        def pack():
+            with contextlib.redirect_stdout(io.StringIO()) as o: pack_app.pack(args)
+            subprocess.run(['codesign', '--verify', '--deep', '--strict', out], check=True, capture_output=True)
+            return o.getvalue()
+        def moved():
+            for p in (out / 'Contents/PlugIns').rglob('*'):
+                if p.is_file(): p.chmod(p.stat().st_mode & 0o7777)
+        data = out / 'Contents/PlugIns/GameData.bundle/Contents/Resources/romfs/region_common/audio/edward.bfsar'
+        pack()
+        self.assertEqual(json.loads(Path(f'{out}.key').read_text())['seals'][str(data.relative_to(out))], hashlib.sha256(large).hexdigest())
+        with mock.patch.object(pack_app, 'digest', side_effect=pack_app.digest) as read:
+            moved(); self.assertIn('reused (inputs unchanged)', pack())
+        self.assertIn(mock.call(data), read.call_args_list)   # read once, for the comparison
+        moved(); args.host = str(host)
+        self.assertEqual(pack().count('(reused, signed)'), 4)
+        st = data.stat(); data.write_bytes(large[::-1]); os.utime(data, ns=(st.st_atime_ns, st.st_mtime_ns)); args.host = str(self.tmp / 'dmhost')
+        self.assertEqual(pack().count('(reused, signed)'), 3)
+        self.assertEqual(data.read_bytes(), large)
 
     def test_missing_modules(self):
         for missing in (('main.patched.bin',), ('main.fixups.tsv',), ('main.patched.bin', 'main.fixups.tsv')):
@@ -783,7 +1346,7 @@ class App(unittest.TestCase):
         msls = sum(p.stat().st_size for pat in pack_app.MSL_FILES for p in Path(a.msl).glob(pat) if p.is_file() and p.name != '_b_build.json')
         pso = sum(p.stat().st_size for pat in pack_app.PSO_FILES for p in Path(a.pso).glob(pat))
         with mock.patch.object(pack_app, 'can_clone', lambda *a: False), mock.patch.object(pack_app, 'tree_bytes', lambda d: 0), \
-             mock.patch.object(shutil, 'disk_usage', lambda p: types.SimpleNamespace(free=(1 << 30) + msls + pso - 1)), contextlib.redirect_stdout(io.StringIO()) as o:
+             mock.patch.object(shutil, 'disk_usage', lambda p: types.SimpleNamespace(free=(1 << 30) + msls + pso - 1)), mock.patch.object(pack_app.vol_space, 'important_bytes', lambda p: None), contextlib.redirect_stdout(io.StringIO()) as o:
             with self.assertRaisesRegex(SystemExit, 'the app needs'): pack_app.pack(a)
         self.assertEqual(o.getvalue(), ''); self.assertFalse(Path(a.out).exists())
 
@@ -795,7 +1358,7 @@ class App(unittest.TestCase):
         lists = sum(p.stat().st_size for d, pats in (('patched', pack_app.MODULE_FILES), ('msl', pack_app.MSL_FILES), ('pso', pack_app.PSO_FILES))
                     for pat in pats for p in (self.tmp / d).glob(pat) if p.is_file() and p.name != '_b_build.json')
         with mock.patch.object(pack_app, 'can_clone', can_clone), mock.patch.object(pack_app, 'tree_bytes', tree_bytes), \
-             mock.patch.object(shutil, 'disk_usage', lambda p: types.SimpleNamespace(free=(1 << 30) + lists - 1)), contextlib.redirect_stdout(io.StringIO()):
+             mock.patch.object(shutil, 'disk_usage', lambda p: types.SimpleNamespace(free=(1 << 30) + lists - 1)), mock.patch.object(pack_app.vol_space, 'important_bytes', lambda p: None), contextlib.redirect_stdout(io.StringIO()):
             with self.assertRaisesRegex(SystemExit, 'the app needs'): pack_app.pack(a)
         self.assertEqual(len(probed), 5); self.assertEqual(counted, [(self.tmp / 'aoc').resolve()])
 
@@ -818,37 +1381,27 @@ class Script(unittest.TestCase):
         self.assertEqual(nsp.mac_app_name('AC/DC'), 'AC - DC'); self.assertEqual(nsp.mac_app_name(':'), 'nxnative')
 
     def pack_cmd(self, gfx, **kw):
-        ran, tmp = [], Path(tempfile.mkdtemp(dir=TEST_ROOT)); self.addCleanup(shutil.rmtree, tmp); self.said = []; self.settings_env = {}; self.metal_tt = []; self.stage_seen: list[str] = []
+        ran, tmp = [], Path(tempfile.mkdtemp(dir=TEST_ROOT)); self.addCleanup(shutil.rmtree, tmp); self.said = []; self.settings_env = {}
         if kw.get('work'): tmp = kw['work']
         out = tmp / 'G.app'; shutil.rmtree(out, ignore_errors=True)
         def fake_run(cmd, log, env=None, cwd=None, on_line=None, fatal=True):
             ran.append([str(c) for c in cmd])
-            if len(cmd) == 1:   # the host's prebuild tool in the bundle form (DM_PSO_PREBUILD=tool, DM_PSO_PREBUILD_OUT)
-                assert env is not None
-                self.tool_env = env; self.assertFalse(fatal); self.stage_seen = sorted(os.listdir(env['DM_PSO_ARCHIVE']))
-                if kw.get('prebake_fail'): return 1
-                o = Path(env['DM_PSO_PREBUILD_OUT']); o.mkdir(parents=True, exist_ok=True)
-                for i in range(3):
-                    (o / f'applegpu_g14s-prewarm-{i:02d}.mtl4a').write_bytes(b'bases%d' % i); (o / f'applegpu_g14s-prewarm-{i:02d}.keys').write_bytes(b'DMPSOIX1')   # a file and its index
-                (o / 'prewarm.tsv').write_text('chain\tx\n')
-                for i in range(3 if kw.get('scripts', True) else 0):   # each period as a pipelines script, whose libraries are named by their SHA-256 (the host loads them from memory)
-                    libs = [{'label': h, 'path': '_Path_not_available_for_lib_from_data_with_UUID_' + h} for j, h in enumerate(kw.get('lib_hashes', [])) if j <= i]
-                    (o / f'prewarm-{i:02d}.mtl4-json').write_text(json.dumps({'libraries': libs, 'function_descriptors': {}}))
-                return
-            if cmd[:3] == ['xcrun', '-sdk', 'macosx'] and cmd[3] == 'metal-tt':   # other_gpu_prewarm: a script into an archive for another GPU
-                self.metal_tt.append(cmd); self.assertFalse(fatal)
-                if kw.get('metal_tt_fail') in (cmd[5], (cmd[5], Path(cmd[8]).stem)): return 1   # a GPU, or one period of it
-                Path(cmd[-1]).write_bytes(b'bases for ' + cmd[5].encode()); return
             if str(cmd[1]).endswith('dm/games/settings.py'):   # the launcher settings, before the packer
                 self.settings_env = env; Path(cmd[-1]).write_text('{}'); return
-            if not on_line:   # pso_offline.py: its archive, or none when every eligible pair has function constants
+            if str(cmd[1]).endswith('pso_offline.py'):   # pso_offline.py: pair/compute archives and optional --prewarm-host
+                if kw.get('pso_runner'):
+                    return kw['pso_runner'](cmd, on_line)
                 o = Path(cmd[cmd.index('--out') + 1]); o.mkdir(parents=True, exist_ok=True)
                 if kw.get('pso_fail'):   # metal-tt failed
                     self.assertFalse(fatal); (o / 'applegpu_g14s.mtl4a.partial').write_bytes(b'half'); return 1
+                (o / 'prebuilt.tsv').write_text('chain\t0123456789ab\n')
                 if not kw.get('no_bases'):
                     for gpu in cmd[cmd.index('--gpu') + 1].split(','): (o / f'{gpu if gpu.startswith("applegpu_") else "applegpu_" + gpu}.mtl4a').write_bytes(b'arch')
+                if kw.get('pso_lines') and on_line:
+                    for ln in kw['pso_lines']: on_line(ln)
                 return
             (out / 'Contents/MacOS').mkdir(parents=True); (out / 'Contents/MacOS/dmhost').write_bytes(b'x')
+            assert on_line is not None
             on_line('step: launcher and host (clones of the game files)')
             on_line(f'app: {out}')
         g = types.SimpleNamespace(table=lambda n: tmp / 'profile' / n, get={'app_category': 'public.app-category.games', 'romfs_marker': 'a/b', **kw.get('profile', {})}.get)
@@ -857,11 +1410,12 @@ class Script(unittest.TestCase):
         real_run = subprocess.run
         def sw_vers(cmd, *a, **k): return subprocess.CompletedProcess(cmd, 0, '26.1\n', '') if cmd[0] == 'sw_vers' else real_run(cmd, *a, **k)   # pso_offline.os_min_default
         with mock.patch.object(nsp, 'run', fake_run), mock.patch.object(nsp, 'PROG', self.prog), mock.patch.object(subprocess, 'run', sw_vers), mock.patch.object(nsp, 'chain_of', lambda repo: '0123456789ab'), \
-             mock.patch.object(nsp, 'mac_gpu_arch', lambda *a: 'applegpu_g14s'), mock.patch.object(nsp, 'say', self.said.append):
+             mock.patch.object(nsp, 'mac_gpu_arch', lambda *a: kw.get('arch', 'applegpu_g14s')), mock.patch.object(nsp, 'say', self.said.append):
             nsp.mac_app(sys.executable, REPO, out, 0x01008CF01BAAC000, tmp, tmp / 'ex', tmp / 'patched', tmp / 'dmhost', tmp / 'font', tmp / 'shader/cache' if gfx == 'nvn' else tmp / 'shader',
                         kw.get('aoc'), gfx, 'en-US', g, 'Game', '1.0.0', 'org.nxnative.01008cf01baac000', None, kw.get('sign', ''), {}, tmp, gpus=kw.get('gpus', ''), prebake=kw.get('prebake', False))
         self.pso_cmd = next((c for c in ran if len(c) > 1 and c[1].endswith('pso_offline.py')), None)   # before the packer
         self.settings_cmd = next(c for c in ran if len(c) > 1 and c[1].endswith('dm/games/settings.py'))
+        self.pack_cli = ran[-1]
         c = ran[-1]; return {c[i]: c[i + 1] for i in range(3, len(c) - 1) if c[i].startswith('--')}, tmp
 
     def test_pack_command(self):
@@ -891,6 +1445,17 @@ class Script(unittest.TestCase):
                          {'--game': '01008CF01BAAC000', '--msl': str(tmp / 'shader/cache/b-0123456789ab'), '--out': str(tmp / 'pso/mac'), '--work': str(tmp / 'pso/mac-work'),
                           '--gpu': 'applegpu_g14s', '--platform': 'macos'})
         self.assertFalse(any('does not name this Mac' in m for m in self.said))
+        o, _ = self.pack_cmd('nvn', work=tmp, prebake=True, pso_lines=[
+            'pso_offline: applegpu_g14s: batch 1/1: 10 bases, compiling or checking cache',
+            'pso_offline: applegpu_g14s: batch 1/1: ready (compiled)',
+            'pso_offline: applegpu_g14s: merging 1 batches',
+            'pso_offline: prewarm: 2 R and M rows', '[RED] pso_offline: prewarm: warning'])
+        p = self.pso_cmd; assert p is not None
+        self.assertEqual({p[i]: p[i + 1] for i in range(2, len(p) - 1) if p[i].startswith('--')}['--prewarm-host'], str(tmp / 'dmhost'))
+        self.assertIn('[RED] pso_offline: prewarm: warning', self.said)
+        self.assertIn(mock.call(step='applegpu_g14s: compiling', done=1, total=1, unit='batches'), self.prog.set.call_args_list)
+        self.assertIn(mock.call(step='applegpu_g14s: merging 1 batches (metal-pack)'), self.prog.set.call_args_list)
+        self.assertIn(mock.call(step='prewarm: 2 R and M rows'), self.prog.set.call_args_list)
         o, _ = self.pack_cmd('nvn', work=tmp, gpus='g18p')   # PSO_GPUS set for the IPA: built as asked, with a note that this Mac's app builds its own bases
         self.assertEqual(o['--pso'], str(tmp / 'pso/mac'))
         self.assertTrue(any('does not name this Mac\'s GPU (applegpu_g14s)' in m for m in self.said))
@@ -900,73 +1465,79 @@ class Script(unittest.TestCase):
         shutil.rmtree(tmp / 'pso')
         o, _ = self.pack_cmd('nvn', work=tmp, no_bases=True)   # every eligible pair has function constants: pso_offline.py makes no archive, the app is packed without one
         self.assertNotIn('--pso', o); self.assertIsNotNone(self.pso_cmd)
+        (tmp / 'pso/mac/._applegpu_g14s.mtl4a').write_bytes(b'detritus')   # AppleDouble detritus is not a pipeline archive
+        o, _ = self.pack_cmd('nvn', work=tmp, no_bases=True)
+        self.assertNotIn('--pso', o)
 
-    def prebake_work(self):
-        tmp = Path(tempfile.mkdtemp(dir=TEST_ROOT)); self.addCleanup(shutil.rmtree, tmp); self.tool_env = None
-        lib = tmp / 'shader/cache/b-0123456789ab'; lib.mkdir(parents=True)   # the shader libraries the prewarm scripts name by the SHA-256 of their bytes
-        for n in ('ab12cd34', 'ef56ab78', 'unused'): (lib / f'{n}.metallib').write_bytes(b'metallib ' + n.encode())
-        self.lib_hashes = [hashlib.sha256(b'metallib ' + n.encode()).hexdigest().upper() for n in ('ab12cd34', 'ef56ab78')]
-        (tmp / 'profile').mkdir(); (tmp / 'profile/shader_pairs.tsv').write_text('v\tf\n')
-        (tmp / 'profile/pso_manifest.tsv').write_text('S\tk\t0\nC\tc\nR\t00aa\nR\t00bb\n')
-        return tmp
-
-    def test_prebake(self):   # --prebake: after the pipeline archive, the host's prebuild tool (bundle form) makes the prewarm list's pipelines and they go into the app's pso/ folder
-        tmp = self.prebake_work()
+    def test_stale_prewarm_and_prewarm_only_without_base_archive(self):
+        # 0 offline pairs with real pso_offline.py: without --prewarm-host (or when prewarm has no rows / fails), stale prewarm files are cleared and --pso is omitted;
+        # with --prebake and R rows, pso_offline.py builds a valid prewarm-only bundle that pack_app.selected_inputs accepts.
+        sys.path.insert(0, str(REPO / 'dm/gfx/tools'))
+        import pso_offline as po
         self.assertIs(nsp.PREBAKE, True)   # on by default
-        o, _ = self.pack_cmd('nvn', work=tmp, prebake=False)
-        self.assertIsNone(self.tool_env); self.assertEqual(sorted(p.name for p in (tmp / 'pso/mac').iterdir()), ['applegpu_g14s.mtl4a'])   # --no-prebake
-        (tmp / 'pso/mac-prewarm-work').mkdir(parents=True); (tmp / 'pso/mac-prewarm-work/00000-1.mtl4a').write_bytes(b'old'); (tmp / 'pso/mac-prewarm-work/key').write_text('other\n')
-        o, _ = self.pack_cmd('nvn', work=tmp, prebake=True, profile={'depth_mode': 'zero'}, lib_hashes=self.lib_hashes)
-        self.assertEqual(self.stage_seen, ['key'])   # an unfinished run of other inputs: its captures removed, not bundled
-        self.assertFalse((tmp / 'pso/mac-prewarm-work').exists())   # removed once the run finished
-        e = self.tool_env; assert e is not None
-        self.assertEqual((e['DM_PSO_PREBUILD'], e['DM_PSO_ARCHIVE'], e['DM_PSO_PREBUILD_OUT'], e['DM_PSO_BUNDLE'], e['DM_MSL_DIR'], e['DM_NVN_SHMAP'], e['DM_PSO_PREBUILD_DEPTH'], e['DM_PSO_MANIFEST']),
-                         ('tool', str(tmp / 'pso/mac-prewarm-work'), str(tmp / 'pso/mac-prewarm'), str(tmp / 'pso/mac'), str(tmp / 'shader/cache'), str(tmp / 'profile/shader_map.tsv'), 'zero',
-                          str(tmp / 'profile/pso_manifest.tsv')))
-        self.assertEqual(o['--pso'], str(tmp / 'pso/mac'))
-        self.assertEqual(sorted(p.name for p in (tmp / 'pso/mac').iterdir()),
-                         ['applegpu_g14s-prewarm-00.keys', 'applegpu_g14s-prewarm-00.mtl4a', 'applegpu_g14s-prewarm-01.keys', 'applegpu_g14s-prewarm-01.mtl4a',
-                          'applegpu_g14s-prewarm-02.keys', 'applegpu_g14s-prewarm-02.mtl4a', 'applegpu_g14s.mtl4a', 'prewarm.tsv'])
-        self.assertEqual(os.stat(tmp / 'pso/mac/applegpu_g14s-prewarm-01.mtl4a').st_ino, os.stat(tmp / 'pso/mac-prewarm/applegpu_g14s-prewarm-01.mtl4a').st_ino)   # linked, not copied
-        self.tool_env = None   # the same inputs: the files are reused, the tool does not run; the pair archive's own run removed and the step put the files back
-        for f in (tmp / 'pso/mac').glob('*-prewarm-*'): f.unlink()
-        o, _ = self.pack_cmd('nvn', work=tmp, prebake=True, profile={'depth_mode': 'zero'})
-        self.assertIsNone(self.tool_env); self.assertEqual(len(list((tmp / 'pso/mac').glob('*-prewarm-*.mtl4a'))), 3)
-        self.assertTrue(any('prewarm pipelines: reused' in m for m in self.said))
-        o, _ = self.pack_cmd('nvn', work=tmp, prebake=True)   # the depth mode is an input: the other mode makes them again, without the depth variable
-        self.assertNotIn('DM_PSO_PREBUILD_DEPTH', self.tool_env or {})
-        (tmp / 'profile/pso_manifest.tsv').write_text('M\t-\t00cc\n')   # other rows (a mesh pipeline alone is enough): again
-        self.tool_env = None; self.pack_cmd('nvn', work=tmp, prebake=True); self.assertIsNotNone(self.tool_env)
+        for mode in ('no_prebake', 'prebake_empty_manifest', 'prebake_ok'):
+            with self.subTest(mode=mode):
+                tmp = Path(tempfile.mkdtemp(dir=TEST_ROOT))
+                self.addCleanup(shutil.rmtree, tmp)
+                for d in ('profile', 'pso/mac', 'shader/cache/b-0123456789ab', 'ex/RomFS', 'patched', 'font'):
+                    (tmp / d).mkdir(parents=True, exist_ok=True)
+                (tmp / 'ex/RomFS/a').mkdir(parents=True, exist_ok=True)
+                (tmp / 'ex/RomFS/a/b').write_bytes(b'ok')
+                (tmp / 'ex/control.nacp').write_bytes(b'nacp')
+                (tmp / 'dmhost').write_bytes(b'host')
+                (tmp / 'patched/main.patched.bin').write_bytes(b'code')
+                (tmp / 'patched/main.fixups.tsv').write_bytes(b'fixups')
+                (tmp / 'font/nintendo_ext.ttf').write_bytes(b'font')
+                (tmp / 'shader/cache/b-0123456789ab/k.metallib').write_bytes(b'lib')
+                (tmp / 'profile/shader_map.tsv').write_text('package\tindex\tstage\tkey\tsource\n')
+                (tmp / 'profile/shader_pairs.tsv').write_text('# cover: single-stage padding pairs\nv\tf\n')
+                (tmp / 'profile/pso_manifest.tsv').write_text('S\tk\t0\n' if mode == 'prebake_empty_manifest' else 'R\t00aa\n')
+                (tmp / 'pso/mac/applegpu_g13s-prewarm-00.mtl4a').write_bytes(b'stale prewarm')
+                (tmp / 'pso/mac/applegpu_g13s-prewarm-00.keys').write_bytes(b'DMPSOIX1')
+                (tmp / 'pso/mac/prewarm.tsv').write_text('chain\told\n')
 
-    def test_prebake_other_gpus(self):   # --gpu naming more GPUs: the tool's pipelines scripts become each of their prewarm archives, through metal-tt
-        tmp = self.prebake_work()
-        o, _ = self.pack_cmd('nvn', work=tmp, prebake=True, gpus='g14s,g17p', lib_hashes=self.lib_hashes)
-        names = sorted(p.name for p in (tmp / 'pso/mac').iterdir())
-        self.assertEqual([n for n in names if n.startswith('applegpu_g17p')], ['applegpu_g17p-prewarm-00.keys', 'applegpu_g17p-prewarm-00.mtl4a', 'applegpu_g17p-prewarm-01.keys', 'applegpu_g17p-prewarm-01.mtl4a',
-                                                                        'applegpu_g17p-prewarm-02.keys', 'applegpu_g17p-prewarm-02.mtl4a', 'applegpu_g17p.mtl4a'])
-        for i in range(3):   # each with the index of this Mac's file of the same period: with it the file leads the lookup over an earlier build's device files
-            self.assertEqual((tmp / f'pso/mac/applegpu_g17p-prewarm-{i:02d}.keys').read_bytes(), (tmp / f'pso/mac/applegpu_g14s-prewarm-{i:02d}.keys').read_bytes())
-        self.assertEqual([n for n in names if not n.startswith('applegpu_')], ['prewarm.tsv'])   # the scripts and the libraries stay in the work folder
-        self.assertEqual(len(self.metal_tt), 3)
-        c = self.metal_tt[0]
-        self.assertEqual((c[4], c[5], c[6], c[7]), ('-arch', 'applegpu_g17p', '-macos-version-min', '26.0'))   # this Mac's GPU is not built again
-        self.assertEqual((Path(c[8]).name, Path(c[10]).name), ('prewarm-00.mtl4-json', 'applegpu_g17p-prewarm-00.mtl4a'))
-        script = json.loads((tmp / 'pso/mac-prewarm/prewarm-02.mtl4-json').read_text())   # the paths point at the libraries found by their SHA-256, written beside the scripts
-        self.assertEqual([Path(lib['path']).name for lib in script['libraries']], [h + '.metallib' for h in self.lib_hashes])
-        self.assertEqual(Path(script['libraries'][1]['path']).parent, tmp / 'pso/mac-prewarm/libraries')
-        self.assertFalse((tmp / 'pso/mac-prewarm/libraries').exists())   # removed once metal-tt has read them
-        self.assertTrue(any('prewarm pipelines for applegpu_g17p: 3 of 3 files' in m for m in self.said))
-        self.metal_tt.clear(); self.tool_env = None   # the same inputs: reused, metal-tt does not run again
-        for f in (tmp / 'pso/mac').glob('*-prewarm-*'): f.unlink()
-        self.pack_cmd('nvn', work=tmp, prebake=True, gpus='g14s,g17p', lib_hashes=self.lib_hashes)
-        self.assertEqual((self.tool_env, self.metal_tt, len(list((tmp / 'pso/mac').glob('applegpu_g17p-prewarm-*.mtl4a')))), (None, [], 3))
-        (tmp / 'pso/mac/applegpu_g17p.mtl4a').unlink()   # the pair archive of a GPU no longer named
-        self.pack_cmd('nvn', work=tmp, prebake=True, gpus='g14s', lib_hashes=self.lib_hashes)   # the GPUs are an input of the other GPUs' files only: this Mac's are kept
-        self.assertEqual((self.tool_env, self.metal_tt), (None, []))
-        self.assertEqual(list((tmp / 'pso/mac').glob('applegpu_g17p-*')) + list((tmp / 'pso/mac-prewarm').glob('applegpu_g17p-*')), [])
+                def run_real_pso_offline(cmd, _on_line, prof=tmp / 'profile', host_path=tmp / 'dmhost'):
+                    args = []
+                    skip = False
+                    for item in cmd[2:]:
+                        if skip:
+                            skip = False
+                            continue
+                        if str(item) == '--game':
+                            skip = True
+                            continue
+                        args.append(str(item))
+                    args += ['--pairs', str(prof / 'shader_pairs.tsv'), '--shader-map', str(prof / 'shader_map.tsv'),
+                             '--manifest', str(prof / 'pso_manifest.tsv'), '--os-min', '26.0']
+                    real_sp = po.subprocess.run
+                    def fake_host(subcmd, **kw):
+                        subcmd = [str(c) for c in subcmd]
+                        if subcmd == ['sysctl', '-n', 'kern.osversion']: return subprocess.CompletedProcess(subcmd, 0, '26A1\n', '')
+                        if subcmd == [str(host_path.resolve())]:
+                            made = Path(kw['env']['DM_PSO_PREBUILD_OUT']); made.mkdir(parents=True, exist_ok=True)
+                            (made / 'applegpu_g13s-prewarm-00.mtl4a').write_bytes(b'fresh prewarm')
+                            (made / 'applegpu_g13s-prewarm-00.keys').write_bytes(b'DMPSOIX2')
+                            (made / 'prewarm.tsv').write_text('chain\t0123456789ab\n')
+                            return subprocess.CompletedProcess(subcmd, 0)
+                        return real_sp(subcmd, **kw)
+                    with mock.patch.object(po.subprocess, 'run', fake_host), contextlib.redirect_stdout(io.StringIO()):
+                        return po.main(args)
+
+                o, _ = self.pack_cmd('nvn', work=tmp, prebake=(mode != 'no_prebake'), arch='applegpu_g13s', pso_runner=run_real_pso_offline)
+                self.assertTrue((tmp / 'pso/mac/prebuilt.tsv').is_file())
+                if mode == 'prebake_ok':
+                    self.assertEqual(o['--pso'], str(tmp / 'pso/mac'))
+                    self.assertEqual((tmp / 'pso/mac/applegpu_g13s-prewarm-00.mtl4a').read_bytes(), b'fresh prewarm')
+                else:
+                    self.assertNotIn('--pso', o)
+                    self.assertIn(mock.call('no archive to bundle'), self.prog.end.call_args_list)
+                    self.assertTrue(any('pipeline archive: none' in m for m in self.said))
+                    self.assertEqual(list((tmp / 'pso/mac').glob('*-prewarm-*')), [])
+                    self.assertFalse((tmp / 'pso/mac/prewarm.tsv').exists())
+                pack_app.selected_inputs(pack_app.parse(self.pack_cli[2:]))
 
     @unittest.skipUnless(shutil.which('xcrun'), 'needs Xcode and Metal')
-    def test_prebake_other_gpus_cut_library(self):   # a specialized function that is not its library's first (main0_z of a depth_mode zero game): metal-tt needs a library of its own for it
+    def test_prewarm_script_libraries_cut_library(self):   # a specialized function that is not its library's first (main0_z of a depth_mode zero game): metal-tt needs a library of its own for it
         tmp = Path(tempfile.mkdtemp(dir=TEST_ROOT)); self.addCleanup(shutil.rmtree, tmp)
         src = '#include <metal_stdlib>\nusing namespace metal;\nconstant bool dm_border_off [[function_constant(216)]];\nstruct V { float4 p [[position]]; };\n' + ''.join(
             'vertex V %s(uint id [[vertex_id]]) { V o; o.p = float4(float(id), 0, is_function_constant_defined(dm_border_off) && dm_border_off ? %d.5 : 1, 1); return o; }\n' % (e, n)
@@ -982,48 +1553,11 @@ class Script(unittest.TestCase):
         (out / 'prewarm-00.mtl4-json').write_text(json.dumps({'libraries': [{'label': h, 'path': '_Path_not_available_for_lib_from_data_with_UUID_' + h}], 'function_descriptors': {
             'library_function_descriptors': fds, 'specialized_function_descriptors': [{'label': 'S' + str(i), 'function_descriptor': 'fnd:' + f['label']} for i, f in enumerate(fds)]}}))
         sys.path.insert(0, str(REPO / 'dm/gfx/tools')); import pso_offline as po
-        real = nsp.prewarm_script_libraries(out, [out / 'prewarm-00.mtl4-json'], lib, po)
+        real = po.script_libraries([out / 'prewarm-00.mtl4-json'], lib, out / 'libraries')
         d = json.loads((out / 'prewarm-00.mtl4-json').read_text())
         self.assertEqual({f['name']: f['library'] for f in d['function_descriptors']['library_function_descriptors']}, {'main0': h, 'main0_z': h + '@main0_z'})   # main0_z only
         self.assertEqual({x['label']: Path(x['path']).name for x in d['libraries']}, {h: h + '.metallib', h + '@main0_z': h + '@main0_z.metallib'})
         self.assertEqual(po.constants(real / (h + '@main0_z.metallib')), {'main0_z': ('dm_border_off',)})   # the function alone
-
-    def test_prebake_other_gpus_failures(self):   # an optimization: a period whose build fails for a GPU, or a library not found, leaves those pipelines to that GPU's first start
-        tmp = self.prebake_work()
-        self.pack_cmd('nvn', work=tmp, prebake=True, gpus='g14s,g17p,g17s', lib_hashes=self.lib_hashes, metal_tt_fail='applegpu_g17p')
-        names = sorted(p.name for p in (tmp / 'pso/mac').iterdir())
-        self.assertEqual([n for n in names if n.startswith('applegpu_g17p-')], [])
-        self.assertEqual(len([n for n in names if n.startswith('applegpu_g17s-prewarm-') and n.endswith('.mtl4a')]), 3)
-        self.assertTrue(any('prewarm pipelines for applegpu_g17p: metal-tt failed on prewarm-00.mtl4-json, prewarm-01.mtl4-json, prewarm-02.mtl4-json' in m for m in self.said))
-        self.assertFalse((tmp / 'pso/mac-prewarm.key').exists())   # a period left out: the next build tries the other GPUs again
-        shutil.rmtree(tmp / 'pso'); self.metal_tt.clear()
-        self.pack_cmd('nvn', work=tmp, prebake=True, gpus='g14s,g17p', lib_hashes=self.lib_hashes, metal_tt_fail=('applegpu_g17p', 'prewarm-01'))   # one period: the others kept
-        self.assertEqual(sorted(p.name for p in (tmp / 'pso/mac').glob('applegpu_g17p-*')),
-                         ['applegpu_g17p-prewarm-00.keys', 'applegpu_g17p-prewarm-00.mtl4a', 'applegpu_g17p-prewarm-02.keys', 'applegpu_g17p-prewarm-02.mtl4a'])
-        self.assertFalse((tmp / 'pso/mac-prewarm.key').exists())
-        self.tool_env = None; self.metal_tt.clear()
-        self.pack_cmd('nvn', work=tmp, prebake=True, gpus='g14s,g17p', lib_hashes=self.lib_hashes)   # the next build: this Mac's files kept, the other GPU made again, whole
-        self.assertIsNone(self.tool_env); self.assertEqual(len(self.metal_tt), 3)
-        self.assertEqual(len(list((tmp / 'pso/mac').glob('applegpu_g17p-prewarm-*.mtl4a'))), 3); self.assertTrue((tmp / 'pso/mac-prewarm.key').exists())
-        shutil.rmtree(tmp / 'pso'); self.metal_tt.clear()
-        self.pack_cmd('nvn', work=tmp, prebake=True, gpus='g14s,g17p', lib_hashes=['0' * 64])   # a library the folder does not hold
-        self.assertEqual(self.metal_tt, []); self.assertEqual(len(list((tmp / 'pso/mac').glob('applegpu_g14s-prewarm-*.mtl4a'))), 3)
-        self.assertTrue(any('are not in' in m and 'those GPUs build them on their first start' in m for m in self.said))
-        shutil.rmtree(tmp / 'pso'); self.metal_tt.clear()
-        self.pack_cmd('nvn', work=tmp, prebake=True, gpus='g14s,g17p', scripts=False)   # a tool that wrote no scripts
-        self.assertEqual(self.metal_tt, []); self.assertEqual(len(list((tmp / 'pso/mac').glob('applegpu_g14s-prewarm-*.mtl4a'))), 3)
-
-    def test_prebake_skipped_or_failed(self):   # an optimization: no list rows, no pipeline archive or a failed tool leave the app as it was
-        tmp = self.prebake_work()
-        (tmp / 'profile/pso_manifest.tsv').write_text('S\tk\t0\nC\tc\n')
-        self.pack_cmd('nvn', work=tmp, prebake=True); self.assertIsNone(self.tool_env)   # no R or M rows (the pair archive holds the compute pipelines)
-        self.assertTrue(any('prewarm pipelines: none' in m for m in self.said))
-        (tmp / 'profile/pso_manifest.tsv').write_text('R\t00aa\n')
-        o, _ = self.pack_cmd('nvn', work=tmp, prebake=True, gpus='none'); self.assertIsNone(self.tool_env); self.assertNotIn('--pso', o)   # no pair archive: nowhere to put them
-        shutil.rmtree(tmp / 'pso', ignore_errors=True)
-        o, _ = self.pack_cmd('nvn', work=tmp, prebake=True, prebake_fail=True)
-        self.assertEqual(o['--pso'], str(tmp / 'pso/mac')); self.assertEqual([p.name for p in (tmp / 'pso/mac').glob('*prewarm*')], [])
-        self.assertFalse((tmp / 'pso/mac-prewarm').exists()); self.assertTrue(any('prewarm pipelines: the host' in m for m in self.said))
 
     def test_prebake_option(self):
         self.assertTrue(nsp.parse_args(['--platform', 'mac-app', '--prebake']).prebake)
@@ -1112,6 +1646,17 @@ class SeenShaders(unittest.TestCase):   # --seen-shaders: the keys, the partial 
         with mock.patch.dict(os.environ, {'HOME': '/h'}):
             self.assertEqual(nsp.seen_logs(Path('/w'), 0x0400A3A01EE4C000), (Path('/w/run/host.log'), Path('/h/Library/Logs/nxnative/0400A3A01EE4C000.log'), Path('/h/Library/Logs/nxnative/0400A3A01EE4C000.prev.log')))
 
+    def test_lists_read(self):   # the hosts' own lists, which outlast the logs: the run command's and the app's
+        with mock.patch.dict(os.environ, {'HOME': '/h'}):
+            self.assertEqual(nsp.seen_lists(Path('/w'), 0x0400A3A01EE4C000), (Path('/w/run/shader_missing.txt'), Path('/h/Library/Application Support/nxnative/0400A3A01EE4C000/shader_missing.txt')))
+
+    def test_keys_from_the_hosts_lists(self):
+        a, b, c, d = self.keys('a', 'b', 'c', 'd')
+        kept = self.tmp / 'shader_missing.txt'; kept.write_text(f'{b}\n{"e" * 16}\n{c[:7]}\n{d}x\n{c}\n{c[:9]}')   # e: another version's key; half-written lines are none
+        self.assertEqual(nsp.seen_keys(self.g, self.sh, [], [kept, self.tmp / 'no-such-list.txt']), [a, b, c])
+        self.assertTrue(any('2 that earlier runs reported' in m for m in self.said))
+        self.assertEqual(kept.read_text(), f'{b}\n{"e" * 16}\n{c[:7]}\n{d}x\n{c}\n{c[:9]}')   # read only: a host may be appending, and another version's build folder reads it too
+
     def test_partial_library(self):
         a, b = self.keys('a', 'b')
         old = self.sh / 'partial/b-000000000000'; old.mkdir(parents=True); (old / 'old_b.metallib').write_bytes(b'x')   # emptied first: an older chain's, and a key left out now
@@ -1121,7 +1666,8 @@ class SeenShaders(unittest.TestCase):   # --seen-shaders: the keys, the partial 
             self.assertEqual(len(self.ran), 1, self.ran)   # own_compilers.py alone
             cmd, env = self.ran[0]
             self.assertEqual(cmd[2:], [str(self.sh / 'pkg'), str(self.sh / 'partial'), a, b])
-            self.assertEqual((env['DMSH_CAS'], env['DMSH_TARGETS']), (str(self.sh / 'cache/cas.db'), 'mac')); self.assertNotIn('IOSOUT', env)
+            self.assertEqual((env['DMSH_CAS'], env['DMSH_TARGETS']), (str(self.sh / 'cache'), 'mac')); self.assertNotIn('IOSOUT', env)
+            self.assertTrue(Path(env['DMSH_CAS']).is_dir())
             self.assertFalse(old.exists()); self.assertTrue((self.sh / f'partial/b-{self.CHAIN}/k_b.metallib').is_file())
             self.assertFalse((self.sh / f'partial/b-{self.CHAIN}/inputs.tsv').exists()); self.assertFalse((self.tmp / 'c1_full.tsv').exists())   # no stamp: unlisted shaders are not proven safe
             self.assertEqual(self.build([a, b]), self.sh / 'partial'); self.assertEqual(self.ran, [])   # reused
@@ -1144,6 +1690,21 @@ class SeenShaders(unittest.TestCase):   # --seen-shaders: the keys, the partial 
         self.assertNotIn('DMSH_CAS', self.ran[0][1])
         self.assertTrue(any('building the whole shader map, 4 shaders' in m and '--seen-shaders builds only the 2' in m for m in self.said))
         self.assertFalse((self.sh / 'partial').exists())
+
+    def test_full_build_recovers_partial_cache_written_at_directory_path(self):
+        cache = self.sh / 'cache'
+        name = 'metallib/mac/abcd.metallib'
+        old = nsp.shader_cache.Store(cache)
+        try: old.put(name, b'compiled')
+        finally: old.close()
+
+        with mock.patch.object(nsp, 'chain_tables', lambda *a: True), mock.patch.object(nsp, 'stale_shaders', lambda *a: None), mock.patch.object(nsp, 'prune_stale_chains'), mock.patch.object(nsp, 'prune_shader_cache'):
+            self.assertEqual(self.build(), cache)
+
+        self.assertFalse((self.sh / 'partial-cache.db').exists())
+        current = nsp.shader_cache.for_chain(cache, self.CHAIN)
+        try: self.assertEqual(current.get(name), b'compiled')
+        finally: current.close()
 
     def test_full_build_of_a_game_without_a_list_says_nothing(self):
         (self.tmp / 'shader_seen.tsv').unlink()
@@ -1171,6 +1732,21 @@ class SeenShaders(unittest.TestCase):   # --seen-shaders: the keys, the partial 
         stamp = self.tmp / 'run/pso_archive_partial/prebuilt.tsv'; stamp.parent.mkdir(parents=True); stamp.write_text('chain\n')
         cmd = self.run_cmd(partial=True)
         self.assertTrue(cmd.endswith(f'2>&1 | tee {self.tmp}/run/host.log')); self.assertIn(f'DM_PSO_ARCHIVE={self.tmp}/run/pso_archive_partial', cmd); self.assertFalse(stamp.exists())
+        self.assertIn(f'DM_NVN_MISSING_KEYS={self.tmp}/run/shader_missing.txt', cmd); self.assertNotIn('DM_NVN_MISSING_KEYS', self.run_cmd())
+
+    def test_prebuild_keeps_no_missing_keys(self):   # the tool's loads are not what the game asked for: the next partial build must not take them
+        (self.tmp / 'shader_pairs.tsv').write_text('v\tf\n'); envs = []
+        with mock.patch.object(nsp, 'run', lambda cmd, log, env=None, cwd=None, on_line=None, fatal=True: envs.append(env)):
+            cmd = self.run_cmd(partial=True)
+        self.assertEqual([e['DM_PSO_PREBUILD'] for e in envs], ['tool']); self.assertNotIn('DM_NVN_MISSING_KEYS', envs[0])
+        self.assertIn('DM_NVN_MISSING_KEYS=', cmd)
+
+    def test_run_command_passes_the_runtime_compiler(self):
+        python = self.tmp / 'python environment' / 'bin/python3'
+        compiler = self.tmp / 'source tree' / 'dmsh_live.py'
+        self.assertNotIn('DM_NVN_RUNTIME_COMPILER', self.run_cmd())
+        self.assertIn(f"DM_NVN_RUNTIME_PYTHON='{python}'", self.run_cmd(nvn_runtime=(python, compiler)))
+        self.assertIn(f"DM_NVN_RUNTIME_COMPILER='{compiler}'", self.run_cmd(nvn_runtime=(python, compiler)))
 
     def test_pack_takes_the_partial_folder(self):   # the app and its pipeline archive read b-<chain> of the folder build_shaders returned
         ran = []

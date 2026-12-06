@@ -37,11 +37,14 @@ def scan():
         # names the code defines as preprocessor macros (the generated profile header's DM_GAME_*, host constants) are not switches, unless something also reads
         # them from the environment (DM_GAME_ENV, which overrides the profile's macro of that name)
         macros |= set(re.findall(r'#\s*define\s+(' + NAME + r')', text))
+        for body in re.findall(r'\benum\s*\w*\s*\{([^}]*)\}', text): macros |= set(re.findall(r'\b(' + NAME + r')\s*=', body))   # enum constants too (dm.h DM_QUIT_ARCH_MS)
         if '/tests/' in p:   # a test's own switches only; the names in its fixtures are data
             found = re.findall(READ, text)
         elif p.endswith('.sh'): found = re.findall(r'\$\{?(' + NAME + r')\b', text) + re.findall(r'["\'](' + NAME + r')["\']', text)
         else: found = re.findall(r'["\'](' + NAME + r')=?["\']', text)   # any quoted name: helpers such as envdir("DM_TEMP", …) read it for their caller
         direct |= set(re.findall(READ, text))
+        if '/tests/' not in p:
+            for fam in set(re.findall(r'["\'](' + NAME + r'_)%[duix]', text)): reads.setdefault(fam + '<n>', set()).add(p)
         for n in set(found): reads.setdefault(n, set()).add(p)
     for n in macros - direct: reads.pop(n, None); docs.pop(n, None)
     return reads, docs
@@ -68,7 +71,7 @@ def rows():
         cls, meaning = kept.get(n, [guess(n, reads[n], player), ''])
         if cls not in CLASSES or not meaning.strip(): bad.append(n)
         out.append(f'{n}\t{cls}\t{meaning}\n')
-    unread = sorted(n for n in docs if n not in reads and not n.endswith('_'))
+    unread = sorted(n for n in docs if n not in reads and not n.endswith('_') and n + '_<n>' not in reads)
     return HEAD + ''.join(out), bad, unread
 
 

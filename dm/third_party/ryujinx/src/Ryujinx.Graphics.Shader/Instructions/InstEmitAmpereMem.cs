@@ -62,8 +62,10 @@ namespace Ryujinx.Graphics.Shader.Instructions
             x(0x370, InstName.Txq, ATxq, InstProps.Tex);
             x(0xf6f, InstName.Txq, ATxq, InstProps.Tex);
             x(0xb97, InstName.Suld, ASurface, N);
+            x(0xf97, InstName.Suld, ASurface, N);
             x(0xb99, InstName.Suld, ASurface, N);
             x(0xb9b, InstName.Sust, ASurface, N, writesRd: false);
+            x(0xf9b, InstName.Sust, ASurface, N, writesRd: false);
             x(0xb9d, InstName.Sust, ASurface, N, writesRd: false);
             x(0x593, InstName.Suatom, ASuatom, N);
             x(0x595, InstName.Suatom, ASuatomCas, N);
@@ -194,6 +196,16 @@ namespace Ryujinx.Graphics.Shader.Instructions
 
                 // Bits 74..75 select U8/U16/B32 (Mesa NAK sm70_encode.rs OpIsberd/OpIsbewr). Fast Fusion's task/mesh pair reads U16 payload entries (mode 0x34).
                 LsSize2 size = width switch { 0 => LsSize2.U8, 4 => LsSize2.U16, _ => LsSize2.B32 };
+                int inputWords = area == 0x30 ? context.TranslatorContext.GpuAccessor.QueryAmpereStageInputWords() : 0;
+                if (inputWords > 0)
+                {
+                    // Stage input kept apart (ResourceManager.GetStageInputMemoryId): dmsh_meshstage.py backs dm_stage_in with the task's device-buffer payload slice.
+                    int id = context.ResourceManager.GetStageInputMemoryId(inputWords);
+                    Operand inAddr = context.IAdd(AGpr(x.Ra), Const((int)x.SignedField(40, 64)));
+                    EmitLoad(context, StorageKind.SharedMemory, size, inAddr, x.Rd, 0, id);
+                    return;
+                }
+
                 int baseOffset = area == 0x30 ? stage[1] : stage[2];
                 Operand addr = mode == 0x78 ? Const(stage[0])
                     : area == 0xb0 && stage.Length >= 7 ? context.IAdd(Const(stage[2]), AosToSoa(context, context.IAdd(AGpr(x.Ra), Const((int)x.SignedField(40, 64))), stage, size != LsSize2.B32))
@@ -312,10 +324,60 @@ namespace Ryujinx.Graphics.Shader.Instructions
 
             if (!x.Bit(77) && x.Ra != RegisterConsts.RegisterZeroIndex)
             {
+                if (x.Bit(76))
+                {
+                    // AST.P addresses the patch map, including the six tessellation factors at 0..0x17. Welcome Tour's Bezel hull shader writes
+                    // its outer factor at InvocationId * 4 (Ra), then its inner factor at 0x10. The ordinary attribute path only takes a fixed offset.
+                    Operand address = GetSrcReg(context, x.Ra);
+
+                    for (int i = 0; i <= x.Bits(74, 76) && x.Rb + i <= RegisterConsts.RegisterZeroIndex; i++)
+                    {
+                        AStorePatchIndexed(context, context.IAdd(address, Const(x.Bits(40, 50) + i * 4)), GetSrcReg(context, x.Rb + i));
+                    }
+
+                    return;
+                }
+
                 throw AFail(context, "AST with an offset register and an address");
             }
 
             EmitAst(context, x.Ra, x.Rb, x.Bits(40, 50), x.Bits(74, 76), x.Bit(76), x.Bit(77));
+        }
+
+        private static void AStorePatchIndexed(EmitterContext context, Operand address, Operand value)
+        {
+            Operand end = Label();
+            Operand inner = Label();
+            Operand user = Label();
+            Operand word = context.ShiftRightU32(address, Const(2));
+
+            context.BranchIfFalse(inner, context.ICompareLessUnsigned(word, Const(4)));
+            context.Store(StorageKind.OutputPerPatch, IoVariable.TessellationLevelOuter, null, word, value);
+            context.Branch(end);
+            context.MarkLabel(inner);
+
+            context.BranchIfFalse(user, context.ICompareLessUnsigned(word, Const(6)));
+            context.Store(StorageKind.OutputPerPatch, IoVariable.TessellationLevelInner, null, context.ISubtract(word, Const(4)), value);
+            context.Branch(end);
+            context.MarkLabel(user);
+
+            // A location must be constant in the SPIR-V interface, while its vector component may be indexed. Dispatch by location, with the
+            // final half-vector bounded by the patch map's end (0x200). Addresses outside the map have no output, as for an invalid fixed offset.
+            context.BranchIfTrue(end, context.ICompareGreaterOrEqualUnsigned(address, Const(AttributeConsts.UserAttributePerPatchEnd)));
+            Operand relative = context.ISubtract(address, Const(AttributeConsts.UserAttributePerPatchBase));
+            Operand location = context.ShiftRightU32(relative, Const(4));
+            Operand component = context.BitwiseAnd(context.ShiftRightU32(relative, Const(2)), Const(3));
+
+            for (int i = 0; i < (AttributeConsts.UserAttributePerPatchEnd - AttributeConsts.UserAttributePerPatchBase + 15) / 16; i++)
+            {
+                Operand next = Label();
+                context.BranchIfFalse(next, context.ICompareEqual(location, Const(i)));
+                context.Store(StorageKind.OutputPerPatch, IoVariable.UserDefined, null, Const(i), component, value);
+                context.Branch(end);
+                context.MarkLabel(next);
+            }
+
+            context.MarkLabel(end);
         }
 
         // ---- global memory ----
@@ -664,23 +726,28 @@ namespace Ryujinx.Graphics.Shader.Instructions
         }
 
         // SULD Rd, [Ra] (0xb97 formatted with a channel mask at 72..76, 0xb99 binary with a size at 73..76) and SUST [Ra], Rb (0xb9b, 0xb9d): the handle as
-        // a texture's (40..59), the dimension at 61..64 (1D, 1D buffer, 1D array, 2D, 2D array, 3D: Maxwell's SuDim). 0x998..0x99e: the same with the handle in Rc
+        // a texture's (40..59), the dimension at 61..64 (1D, 1D buffer, 1D array, 2D, 2D array, 3D: Maxwell's SuDim). 0x998..0x99e use Rc.
+        // 0xf97 / 0xf9b are the formatted load / store with a uniform handle at 40..46,
+        // as in The Witcher 3's SULD.P.2D.IGN R4, [R2], UR4 and SUST.P.2D.IGN [R2], R4, UR4.
         public static void ASurface(EmitterContext context)
         {
             AmpereOp x = new(context.CurrOp);
-            (int handle, int cbufSlot, bool bindless) = ASurfaceHandle(context, x);
-            bool formatted = x.Opcode is 0xb97 or 0xb9b or 0x998 or 0x99c;
             SuDim dim = (SuDim)x.Bits(61, 64);
+            bool uniformHandle = x.Opcode is 0xf97 or 0xf9b;
+            (int handle, int cbufSlot, bool bindless) = uniformHandle ? (0, TextureOperation.DefaultCbufSlot, true) : ASurfaceHandle(context, x);
+            int handleRegister = uniformHandle ? x.Bits(40, 46) : x.Rc;
+            RegisterType handleType = uniformHandle ? RegisterType.Uniform : RegisterType.Gpr;
+            bool formatted = uniformHandle || x.Opcode is 0xb97 or 0xb9b or 0x998 or 0x99c;
             SuSize size = formatted ? 0 : (SuSize)x.Bits(73, 76);
             SuRgba mask = formatted ? (SuRgba)x.Bits(72, 76) : 0;
 
-            if (x.Opcode is 0xb97 or 0xb99 or 0x998 or 0x99a)
+            if (x.Opcode is 0xb97 or 0xb99 or 0x998 or 0x99a or 0xf97)
             {
-                EmitSuld(context, CacheOpLd.Ca, dim, size, handle, mask, x.Ra, x.Rd, x.Rc, formatted, false, bindless, cbufSlot);
+                EmitSuld(context, CacheOpLd.Ca, dim, size, handle, mask, x.Ra, x.Rd, handleRegister, formatted, false, bindless, cbufSlot, handleType);
             }
             else
             {
-                EmitSust(context, CacheOpSt.Wb, dim, size, handle, mask, x.Ra, x.Rb, x.Rc, formatted, false, bindless, cbufSlot);
+                EmitSust(context, CacheOpSt.Wb, dim, size, handle, mask, x.Ra, x.Rb, handleRegister, formatted, false, bindless, cbufSlot, handleType: handleType);
             }
         }
 
@@ -1067,6 +1134,7 @@ namespace Ryujinx.Graphics.Shader.Instructions
                             Operand fetchX = sources[^1];
                             sources[^1] = context.BitwiseAnd(fetchX, Const(0x3FFF));
                             sources.Add(context.ShiftRightU32(fetchX, Const(14)));
+                            flags |= TextureFlags.RowWrap;
                             context.TranslatorContext.GpuAccessor.RecordTexelFetch1D(handle);
                         }
                         else

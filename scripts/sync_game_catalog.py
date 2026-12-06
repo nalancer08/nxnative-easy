@@ -54,11 +54,15 @@ def read_json(root,name,default):
 def inventory(root):
     table=(root/'dm/games/README.md').read_text()
     table_names={}
+    evidence={}
     for line in table.splitlines():
         match=re.match(r'\| \[([^\]]+)\]\(([0-9A-Fa-f]{16})/README\.md\) \| `([0-9A-Fa-f]{16})`',line)
         if match:
             if match[2].upper()!=match[3].upper():raise ValueError('Mismatched title ID in game table.')
             table_names[match[2].upper()]=match[1]
+            build=line.lower().split('|')[3:]
+            text=' '.join(build[:1])
+            evidence[match[2].upper()]='boot' if 'mac boot only' in text else 'provisional' if 'provisional' in text else ''
     games=[]
     for folder in sorted((root/'dm/games').iterdir()):
         if not re.fullmatch('[0-9A-Fa-f]{16}',folder.name) or not (folder/'game.tsv').is_file():continue
@@ -81,6 +85,8 @@ def inventory(root):
             if len(fields)>2 and fields[0]=='build' and fields[2] and fields[2] not in versions:versions.append(fields[2])
         if not name:raise ValueError('Missing profile name: '+title)
         games.append(dict(id=title,name=name,table_name=table_names[title],versions=versions,notes=f'dm/games/{title}/README.md',console='switch2' if title.startswith('04') else 'switch1'))
+    for game in games:
+        if evidence.get(game['id']):game['validation']=evidence[game['id']]
     ids={g['id'] for g in games}
     if len(ids)!=len(games):raise ValueError('Duplicate profile title ID.')
     if ids!=set(table_names):raise ValueError('The game table and profile directories disagree.')

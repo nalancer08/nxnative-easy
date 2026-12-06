@@ -46,7 +46,7 @@ namespace Ryujinx.Graphics.Shader.CodeGen.Spirv
             context.AddCapability(Capability.Shader);
 
             // nxnative: raw global memory goes through physical storage buffer pointers (ShaderProperties.UsesPhysicalPointers), which take 64-bit physical addressing
-            if (context.Properties.UsesPhysicalPointers)
+            if (context.Properties.UsesPhysicalPointers || context.Properties.SparseStorageBuffers.Count != 0)
             {
                 context.AddCapability(Capability.PhysicalStorageBufferAddresses);
                 context.AddCapability(Capability.Int64);
@@ -178,6 +178,8 @@ namespace Ryujinx.Graphics.Shader.CodeGen.Spirv
                 Generate(context, info, funcIndex);
             }
 
+            Instructions.EmitSparseStorageHelpers(context);
+
             byte[] result = context.Generate();
 
             lock (_poolLock)
@@ -202,6 +204,19 @@ namespace Ryujinx.Graphics.Shader.CodeGen.Spirv
             context.EnterBlock(function.MainBlock);
 
             Declarations.DeclareLocals(context, function);
+
+            if (funcIndex == 0 && context.IndexedFragmentInputs != null)
+            {
+                SpvInstruction[] loaded = new SpvInstruction[context.IndexedFragmentInputs.Length];
+
+                for (int i = 0; i < loaded.Length; i++)
+                {
+                    loaded[i] = context.Load(context.IndexedFragmentInputElemType, context.IndexedFragmentInputs[i]);
+                }
+
+                SpvInstruction composite = context.CompositeConstruct(context.IndexedFragmentInputArrayType, loaded);
+                context.Store(context.IndexedFragmentInputArray, composite);
+            }
 
             Generate(context, function.MainBlock);
 
@@ -365,6 +380,10 @@ namespace Ryujinx.Graphics.Shader.CodeGen.Spirv
                     context.SelectionMerge(context.GetNextLabel(mergeBlock), SelectionControlMask.MaskNone);
                     context.BranchConditional(condition, context.GetNextLabel(ifTrueBlock), context.GetNextLabel(ifFalseBlock));
                 }
+                else if (e.Block.Type == AstBlockType.ElseIf)
+                {
+                    throw new InvalidOperationException("SPIR-V code generation expects nested Else/If blocks, not ElseIf.");
+                }
                 else if (e.Block.Type == AstBlockType.DoWhile)
                 {
                     SpvInstruction continueTarget = context.Label();
@@ -413,9 +432,7 @@ namespace Ryujinx.Graphics.Shader.CodeGen.Spirv
                         }
                     }
 
-                    bool hasElse = AstHelper.Next(e.Block) is AstBlock nextBlock &&
-                        (nextBlock.Type == AstBlockType.Else ||
-                         nextBlock.Type == AstBlockType.ElseIf);
+                    bool hasElse = AstHelper.Next(e.Block) is AstBlock nextBlock && nextBlock.Type == AstBlockType.Else;
 
                     // Re-enter the parent block.
                     if (e.Block.Parent != null && !hasElse)

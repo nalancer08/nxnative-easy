@@ -6,7 +6,7 @@ A Switch 2 game: v131072, SDK 22.2.0 built for the Switch 2 (`Ounce`), NVN2 API 
 
 | Setting | Where | Why |
 |---|---|---|
-| `mem_alias 0x400000000`, `mem_reserve 0x550000000`, `mem_stack 0x10000000`, `app_pool 0x240000000` | [`game.tsv`](game.tsv) | Splatoon Raiders' split as a starting point; the Switch 2's 9 GB |
+| `mem_alias 0x400000000`, `mem_reserve 0x428000000`, `mem_stack 0x10000000`, `app_pool 0x240000000` | [`game.tsv`](game.tsv) | the Switch 2's 9 GB pool and a 16 GB alias region for iOS (the Mac uses 128 GB; iOS requires `com.apple.developer.kernel.increased-memory-limit`, which `build_ipa.sh` requests by default and grants up to 64 GB on tested iOS 27.2 devices, or `com.apple.developer.kernel.extended-virtual-addressing`); `mem_reserve` keeps only the standard 640 MB beside `mem_alias` (256 MB in front, 128 MB heap, 256 MB stacks) so `DM_ALIAS_SIZE` works cleanly as a manual override without carrying unused heap ([issue #3525](https://github.com/seedds/nxnative/issues/3525)) |
 | `sys_resource 0x4000000` | `game.tsv` | the NPDM declares 64 MB, so virtual address memory is on |
 | `pad_layout full` | `game.tsv` | the game asks for most of the controller at once |
 | `zip_store .zst:.mp4:.webm:.metallib` | `game.tsv` | the RomFS's files are compressed already |
@@ -18,12 +18,14 @@ A Switch 2 game: v131072, SDK 22.2.0 built for the Switch 2 (`Ounce`), NVN2 API 
 ## Files
 
 - A dump folder holding only `exefs/` and `romfs/`, with no `base/` layout: a RomFS of 28 GB. The NSOs are ZBIC-compressed, so tools that read them need the `zbic` package in the work folder's venv.
-- Shaders: 16,888 in [`shader_map.tsv`](shader_map.tsv), from `Shaders/*.bfsha.zst` and the effect and layout packages.
+- Shaders: 16,888 in `shader_map.tsv`, from `Shaders/*.bfsha.zst` and the effect and layout packages.
 - Movies: 82, AV1 in WebM at 2560x1440 ([AV1 movies through SDK 22's decoder](../../../docs/reference/movies.md#av1-movies-through-sdk-22s-decoder)). A Mac without a hardware AV1 decoder (before M3) decodes them with dav1d.
 
 ## Shaders
 
 All 16,888 translate (current). One shader has 10 texture handles the translator cannot resolve (`Failed to find handle source for bindless access of type "texture2D"`) and one logs `Invalid reduction type: F32FtzRn`; neither has been traced to anything visible (open).
+
+- **Resolved: duplicate representative labels (2026-11-17, [issue #2946](https://github.com/seedds/nxnative/issues/2946)).** Since `8d62601f` the split of the registered 1.0 (dump) files stopped at the shader split. A fresh full split keeps all 16,888 map rows with the same multiset of package, stage and key, and every key the profile registered; only 36 rows move, all in two `main` BNSH blocks. Five rows change at `0x2183000` and 31 at `0x218a000`. Overall, 6 change only their `#var` source label and 30 change their package index (16 of those with their label). Every other row, `shader_facts.tsv`, `shader_pairs.tsv` and `pso_pairs.tsv` (where the profile has one) are unchanged. The refreshed map is the split's, byte for byte, and passes the packer's strict comparison. The registered v131072 executable yields 96 embedded occurrences across 40 keys. The full control sections and code are byte-identical within all 22 duplicate-key groups. The PR author packed the registered build on an Apple M2 Pro with macOS 27.2.1 and Xcode 27.2, then let it boot into a 3D scene with no input. One sync wait timed out during loading in that run. Gameplay and iPhone validation remain open for this refresh. Shared mechanism: [The split shader tables differ from a game profile's](../../../docs/reference/packing.md#the-split-shader-tables-differ-from-a-game-profiles).
 
 ## Rendering
 
@@ -54,12 +56,13 @@ Keyboard in a window: J K U I are A B X Y, WASD the left stick, Shift + arrows t
 
 - Nothing past the first map has been played on this build.
 - `stage 1 cb4 has no uniform buffer bound`, once a run, with no effect seen.
-- MetalFX's jitter sign and DLSS's bias mask are unchecked; the bias mask is only logged. No ghosting has been seen so far.
-- An IPA: the 16 GB alias region is over iOS's limit, as for [Splatoon Raiders](../0400380020056000/README.md).
+- MetalFX's jitter sign is unchecked, and what this game's DLSS bias mask holds has not been looked at (it reaches MetalFX as its reactive mask: [NVN2's DLSS on MetalFX](../../../docs/reference/rendering.md#nvn2s-dlss-on-metalfx)). No ghosting has been seen so far.
+- iOS virtual address space ([issue #3525](https://github.com/seedds/nxnative/issues/3525)): the profile's 16 GB alias region (`mem_reserve 0x428000000`) requires `com.apple.developer.kernel.increased-memory-limit` (requested by `build_ipa.sh` by default and signable on a free Personal Team, granting up to 64 GB VA on tested iOS 27.2.1 devices; [issue #3506](https://github.com/seedds/nxnative/issues/3506)) or `com.apple.developer.kernel.extended-virtual-addressing`; truly unentitled builds (~6 GB single reservation, ~7–8 GB total VA, ~3.3 GB jetsam limit) cannot fit the game past the early chapters. Even with SDK 22's 62 MB node-area cut active (`dm/tools/sdk_patches.py`), a 5 GB / 4.375 GB block caps `StandardAllocator` (`main+0x651ef8`, 36 GB requested) to 4.06 GB and runs out after the last tutorial battle on an iPhone 17 Pro Max (iOS 27.2.1, handheld: `alias region mapped 4.00 GB`, null `memcpy` at `sdk+0x7bbda8`, `lr=main+0xc8120` for a 31 MB BNTX archive; docked reaches 4.01 GB earlier). On that same device (signed with `increased-memory-limit`, `room to the memory limit 7.97 GB`, `DM_PSO_MTL4=0`, handheld 30 fps), a 6 GB block (`DM_ALIAS_SIZE=0x158000000`, 5.06 GB allocator) reached 4.75 GB mapped in 20 minutes, and a 6.75 GB override (`DM_ALIAS_SIZE=0x188000000`, 5.81 GB allocator) jumped from 5.00 to 5.76 GB mapped at ~21 minutes (within 50 MB of the cap) and then held 5.76 GB for 40 minutes across new areas and a 1440p AV1 movie (`0.00 GB given back as holes` because `mem_map_limit` at 9 GB never fires under a 5.81 GB cap; guest file 3.71 GB on disk, peak `phys_footprint` 3,317 MiB, min headroom 4,874 MiB, peak `metal_alloc` 5,022 MiB). **Open:** verifying the default 16 GB profile on that entitled iPhone with `DM_ALIAS_SIZE` removed (giving `StandardAllocator` 15.69 GB and allowing `mem_map_limit` at 9 GB to reclaim pages), measuring the unrestricted peak on the Mac's native 36 GB `StandardAllocator`, and testing docked mode, Metal 4 archives, and lower-RAM iOS devices.
 - `dm/games/profile_guess.py` does not recognise the SDK's `Generic` version name.
 
 ## Found on this game
 
+- [The Switch 2's order inside a GOB](../../../docs/reference/nvn-objects.md#the-switch-2s-order-inside-a-gob): its native SDK 22.2.0 driver confirms the owning-device layout flag; its main initializes device flags `0x400` (offline evidence, not a gameplay retest).
 - [Scaled shared memory addresses](../../../docs/reference/shaders.md#scaled-shared-memory-addresses) and [IMAD.HI adds a register pair, and IMAD.X its carry](../../../docs/reference/shaders.md#imadhi-adds-a-register-pair-and-imadx-its-carry): the dark map.
 - [Pending clears land before a compute dispatch](../../../docs/reference/rendering.md#pending-clears-land-before-a-compute-dispatch): battles and scene changes blown white.
 - [NVN2 compute reads its workgroup counts at c0 + 4](../../../docs/reference/shaders.md#nvn2-compute-reads-its-workgroup-counts-at-c0--4).
@@ -75,5 +78,9 @@ Keyboard in a window: J K U I are A B X Y, WASD the left stick, Shift + arrows t
 - [AV1 movies through SDK 22's decoder](../../../docs/reference/movies.md#av1-movies-through-sdk-22s-decoder).
 - [The Joy-Con mouse pointer](../../../docs/reference/services.md#the-joy-con-mouse-pointer) and [The display's largest buffer](../../../docs/reference/services.md#the-displays-largest-buffer).
 - [The output device notification under its SDK 21 and 22 name](../../../docs/reference/audio.md#the-output-device-notification-under-its-sdk-21-and-22-name): an abort at start without it.
+- [Frame generation between held presents](../../../docs/reference/frame-rate.md#frame-generation-between-held-presents): sRGB swapchains (`RGBA8Unorm_sRGB`, format 71) were silently rejected by `fg_write_fmt` until `snap_take` normalized them to their raw non-sRGB storage format via `present_raw_src` ([issue #3622](https://github.com/seedds/nxnative/issues/3622); M2 gameplay retest open).
 - [An SDK 21 Switch 2 game with a 4.5 GB alias region](../../../docs/reference/memory.md#an-sdk-21-switch-2-game-with-a-45-gb-alias-region): SDK 22's node area.
 - The title screen's hand-over to the opening demo finalizes a program its queue still has bound: [Finalized programs leave every queue's bindings](../../../docs/reference/nvn-objects.md#finalized-programs-leave-every-queues-bindings) (resolved).
+- [The late latch locked GPU-heavy 60 fps games to 30 fps](../../../docs/reference/frame-rate.md#the-late-latch-locked-gpu-heavy-60-fps-games-to-30-fps) ([issue #3251](https://github.com/seedds/nxnative/issues/3251); retest on the reporter's M5 Max battle map open).
+- [The thread handle at ThreadLocalRegion+0x110 (SDK 22)](../../../docs/reference/threads.md#the-thread-handle-at-threadlocalregion0x110-sdk-22): instant `ArbitrateLock` `InvalidHandle` (`0xe401`) abort right after `nnMain` (`main+0x22a62f8`, lock word `0x40000051`) when `TLR+0x110` held `thr_t.id` instead of `thr_t.handle`.
+- [Lazy clears folded into the next pass](../../../docs/reference/rendering.md#lazy-clears-folded-into-the-next-pass): selective persistence keeps G-buffer clears across shadow passes/copies and up-front bloom clears across bloom passes, cutting 10 clear-only passes/frame (17 → 7), 11 render passes/frame (102 → 91) and 50 MB/frame of attachment DRAM traffic (480 → 430 MB/frame) in the 960x540/1080p 3D cutscene on Apple M6.

@@ -52,9 +52,11 @@ int main(void) { @autoreleasepool {
     // The ID outlives the texture: it resolves through the ghost table, to the same Metal texture, and reads the view it had
     id<MTLTexture> first = read_id(1);
     CHECK(first == live && g_vc_new == made, "the finalized texture's ID reads the view it had: none made");
-    CHECK(!g_treg[1].view, "the ID's own view goes at the submission's end");
+    CHECK(g_treg[1].view != NULL, "the ID's own view stays cached while the ghost table still holds the texture");
+    os_unfair_lock_lock(&g_rmu); treg_drop_transient_all(1); os_unfair_lock_unlock(&g_rmu);
+    CHECK(!g_treg[1].view, "forced drop (e.g. takeover) clears the ID's own view");
     id<MTLTexture> again = read_id(1);
-    CHECK(again == live && g_vc_new == made, "and so does the next submission");
+    CHECK(again == live && g_vc_new == made, "and the next submission reuses the cached view without making a new one");
 
     // The sharing table lets the texture go (a takeover of its storage): the ghost table still holds it, so its views stay
     pthread_mutex_lock(&g_smu); int left = own_alias_del_locked(&ak); pthread_mutex_unlock(&g_smu);
@@ -80,11 +82,11 @@ int main(void) { @autoreleasepool {
         h_nvnTextureFinalize(&btex);
         mtl_sub_begin(); os_unfair_lock_lock(&g_rmu);
         id<MTLTexture> bt2 = tex_by_id(2); uint64_t rid = 0, made0 = g_tb2_made;
-        id<MTLTexture> rows = bt2 ? tbuf_as_2d(2, bt2, NVN_DPF_FLOAT, &rid) : nil;
+        id<MTLTexture> rows = bt2 ? tbuf_as_2d(2, bt2, NVN_DPF_FLOAT, &rid, NULL) : nil;
         id<MTLTexture> root = bt2; while (root.parentTexture) root = root.parentTexture;
         uint64_t ra = vc_addr(root); vc_set *rs = nvn_hm_get(&g_vc, &ra);
         int kept = rows && rs && rs->rows == (__bridge void *)rows;
-        id<MTLTexture> rows2 = bt2 ? tbuf_as_2d(2, bt2, NVN_DPF_FLOAT, &rid) : nil;
+        id<MTLTexture> rows2 = bt2 ? tbuf_as_2d(2, bt2, NVN_DPF_FLOAT, &rid, NULL) : nil;
         os_unfair_lock_unlock(&g_rmu); mtl_wait(mtl_sub_commit(), 5000000000ull);
         CHECK(bt2 && holds(root), "the finalized buffer texture resolves, held by the owner");
         CHECK(kept && g_tb2_made == made0 + 1, "its rows, first asked for after its finalization, are kept with the texture");

@@ -8,12 +8,12 @@
 #include <pthread.h>
 #include <stdatomic.h>
 #include <unistd.h>
-int svc_thread(int num, uint64_t *regs);
+int svc_thread(int num, uint64_t *regs);   // regs is the guest's whole register frame x0..x30: every SVC reads x30 as the caller's LR, so each r[] below has all 31 (a shorter array is read past its end)
 uint32_t svc_thread_main_init(void);
 void (*dm_test_cv_after_release)(void);
 
 static _Atomic uint32_t g_mutex, g_key;            // mutex word, condition key (corresponding to one word of the SDK's InternalCriticalSection / InternalConditionVariable)
-static uint32_t g_wtag, g_rtag = 0x2002;
+static uint32_t g_wtag, g_rtag;                    // R's tag is a thread handle (CreateThread, never started): Horizon waits a signalled waiter only behind a thread its lock word names
 static _Atomic int g_rstate;                       // 0 not started 1 lock acquired 2 about to send 0x1D 3 done
 static pthread_mutex_t g_m = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t g_c = PTHREAD_COND_INITIALIZER;
 static int g_go, g_wdone; static int64_t g_wret = -1; static uint32_t g_wlock_after;
@@ -28,9 +28,9 @@ static void *reader(void *a) {
     uint32_t z = 0; while (!atomic_compare_exchange_strong(&g_mutex, &z, g_rtag)) { z = 0; sched_yield(); }   // grab the lock in user mode
     state_set(1);
     // (here R changes the condition: for example decrementing the reader count to 0)
-    if (atomic_load(&g_key)) { state_set(2); uint64_t r[8] = {(uint64_t)&g_key, 1}; svc_thread(0x1D, r); }   // Signal fast path: key 0 sends no svc
+    if (atomic_load(&g_key)) { state_set(2); uint64_t r[31] = {(uint64_t)&g_key, 1}; svc_thread(0x1D, r); }   // Signal fast path: key 0 sends no svc
     uint32_t v = g_rtag;
-    if (!atomic_compare_exchange_strong(&g_mutex, &v, 0)) { uint64_t r[8] = {(uint64_t)&g_mutex}; svc_thread(0x1B, r); }      // waiter bit set => ArbitrateUnlock
+    if (!atomic_compare_exchange_strong(&g_mutex, &v, 0)) { uint64_t r[31] = {(uint64_t)&g_mutex}; svc_thread(0x1B, r); }      // waiter bit set => ArbitrateUnlock
     state_set(3);
     return NULL;
 }
@@ -42,9 +42,10 @@ static void hook(void) {   // inside W's 0x1C, holding the host global lock G, l
 static void *waiter(void *a) {
     (void)a;
     g_wtag = svc_thread_main_init();
+    { uint64_t c[31] = {0, 0, 0, 0, 44, 0}; svc_thread(0x08, c); g_rtag = (uint32_t)c[1]; }   // before R runs: R starts on g_go, set in the hook
     uint32_t z = 0; atomic_compare_exchange_strong(&g_mutex, &z, g_wtag);                 // W holds the lock
     dm_test_cv_after_release = hook;
-    uint64_t r[8] = {(uint64_t)&g_mutex, (uint64_t)&g_key, g_wtag, (uint64_t)-1};
+    uint64_t r[31] = {(uint64_t)&g_mutex, (uint64_t)&g_key, g_wtag, (uint64_t)-1};
     svc_thread(0x1C, r);
     pthread_mutex_lock(&g_m); g_wret = (int64_t)r[0]; g_wlock_after = atomic_load(&g_mutex); g_wdone = 1; pthread_cond_broadcast(&g_c); pthread_mutex_unlock(&g_m);
     return NULL;

@@ -67,7 +67,7 @@ static int open_run(NSString *root) {
     EXPECT("open: shaders loaded", 1, vs && fs);
     if (!vs || !fs) return 1;
     pso4_init();
-    EXPECT("open: no pairs bundle for this GPU, so none", 1, g_arch_bundle == nil);
+    EXPECT("open: no pairs bundle for this GPU, so none", 1, g_arch_bundles.count == 0);
     EXPECT("open: the 3 prewarm files opened, the junk file left out", 3, g_prewarm_files);
     EXPECT("open: the file with no index first among the files of bases with a vertex layout, then the device's file", 2, g_arch4.count);
     EXPECT("open: the 3 prewarm files kept open", 3, g_prewarm_open.count);
@@ -117,26 +117,26 @@ static int cache_clean_tests(NSString *root) {
     if (symlink(other.fileSystemRepresentation, link.fileSystemRepresentation)) { fprintf(stderr, "cache cleanup: symlink fixture failed (%s)\n", strerror(errno)); return 1; }
 
     int a, b, c, d;
-    NSSet<NSString *> *old = ga_claim(cache, &a), *want = [NSSet setWithObjects:@"gpuarchiver-old1", @"gpuarchiver-old2", nil];
-    EXPECT("cache cleanup: first copy snapshots only old directories", 1, a >= 0 && [old isEqualToSet:want]);
+    NSArray<NVNGPUArchiverFolder *> *old = nvn_gpuarchiver_claim(cache, &a);
+    EXPECT("cache cleanup: first copy snapshots only old directories", 1, a >= 0 && old.count == 2);
     NSString *late = [cache stringByAppendingPathComponent:@"gpuarchiver-late"];
     EXPECT("cache cleanup: post-snapshot directory created", 1, [NSFileManager.defaultManager createDirectoryAtPath:late withIntermediateDirectories:NO attributes:nil error:nil]);
-    EXPECT("cache cleanup: second copy takes shared lock and snapshots none", 1, ga_claim(cache, &b) == nil && b >= 0);
+    EXPECT("cache cleanup: second copy takes shared lock and snapshots none", 1, nvn_gpuarchiver_claim(cache, &b) == nil && b >= 0);
     close(a);
-    EXPECT("cache cleanup: third copy keeps live second copy's folders", 1, ga_claim(cache, &c) == nil && c >= 0);
+    EXPECT("cache cleanup: third copy keeps live second copy's folders", 1, nvn_gpuarchiver_claim(cache, &c) == nil && c >= 0);
     close(b); close(c);
-    NSSet<NSString *> *again = ga_claim(cache, &d);
+    NSArray<NVNGPUArchiverFolder *> *again = nvn_gpuarchiver_claim(cache, &d);
     EXPECT("cache cleanup: a later copy sees old and late directories", 3, again.count);
     close(d);
 
-    EXPECT("cache cleanup: removes only snapshotted directories", 2, ga_remove(cache, old));
+    EXPECT("cache cleanup: removes only snapshotted directories", 2, nvn_gpuarchiver_remove(cache, old));
     struct stat st;
-    EXPECT("cache cleanup: old directory removed", 0, lstat(old1.fileSystemRepresentation, &st) == 0);
+    EXPECT("cache cleanup: old directory removed", 0, lstat(old1.fileSystemRepresentation, &st) == 0 || lstat(old2.fileSystemRepresentation, &st) == 0);
     EXPECT("cache cleanup: unrelated directory retained", 1, [NSFileManager.defaultManager fileExistsAtPath:other_file]);
     EXPECT("cache cleanup: matching regular file retained", 1, [NSFileManager.defaultManager fileExistsAtPath:file]);
     EXPECT("cache cleanup: matching symlink retained", 1, lstat(link.fileSystemRepresentation, &st) == 0 && S_ISLNK(st.st_mode));
     EXPECT("cache cleanup: directory created after snapshot retained", 1, [NSFileManager.defaultManager fileExistsAtPath:late]);
-    EXPECT("cache cleanup: no folder means no lock", 1, ga_claim(nil, &d) == nil && d < 0);
+    EXPECT("cache cleanup: no folder means no lock", 1, nvn_gpuarchiver_claim(nil, &d) == nil && d < 0);
     printf("t_pso_prewarm cache cleanup: %d checks, %d failed\n", checks, failed);
     return failed != 0;
 }
@@ -205,7 +205,8 @@ int main(int argc, char **argv) { @autoreleasepool {
     for (NSUInteger i = 0; i < files.count; i++) {   // each period is also a pipelines script, for metal-tt and the other GPUs
         NSData *js = [NSData dataWithContentsOfFile:[bundle stringByAppendingFormat:@"/prewarm-%02lu.mtl4-json", (unsigned long)i]];
         id j = js ? [NSJSONSerialization JSONObjectWithData:js options:0 error:nil] : nil;
-        EXPECT("tool: each file has its pipelines script, with its libraries", 1, [j isKindOfClass:NSDictionary.class] && [j[@"libraries"] count] > 0);
+        NSArray *libraries = [j isKindOfClass:NSDictionary.class] ? j[@"libraries"] : nil;
+        EXPECT("tool: each file has its pipelines script, with its libraries", 1, libraries.count > 0);
     }
     // the tool again on the same work folder: the bases are in its files, nothing is compiled, the output is the same
     EXPECT("tool again: exit 0", 0, run_self(@[@"--tool", root], tool, [root stringByAppendingPathComponent:@"tool1b.log"]));

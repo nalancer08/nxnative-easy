@@ -1,17 +1,11 @@
 using Ryujinx.Graphics.Shader.Decoders;
+using Ryujinx.Graphics.Shader.IntermediateRepresentation;
 using Ryujinx.Graphics.Shader.Translation;
 
 namespace Ryujinx.Graphics.Shader.Instructions
 {
     static partial class InstEmit
     {
-        public static void AtomCas(EmitterContext context)
-        {
-            context.GetOp<InstAtomCas>();
-
-            context.TranslatorContext.GpuAccessor.Log("Shader instruction AtomCas is not implemented.");
-        }
-
         public static void AtomsCas(EmitterContext context)
         {
             context.GetOp<InstAtomsCas>();
@@ -208,34 +202,6 @@ namespace Ryujinx.Graphics.Shader.Instructions
             context.TranslatorContext.GpuAccessor.Log("Shader instruction Pret is not implemented.");
         }
 
-        public static void PrmtR(EmitterContext context)
-        {
-            context.GetOp<InstPrmtR>();
-
-            context.TranslatorContext.GpuAccessor.Log("Shader instruction PrmtR is not implemented.");
-        }
-
-        public static void PrmtI(EmitterContext context)
-        {
-            context.GetOp<InstPrmtI>();
-
-            context.TranslatorContext.GpuAccessor.Log("Shader instruction PrmtI is not implemented.");
-        }
-
-        public static void PrmtC(EmitterContext context)
-        {
-            context.GetOp<InstPrmtC>();
-
-            context.TranslatorContext.GpuAccessor.Log("Shader instruction PrmtC is not implemented.");
-        }
-
-        public static void PrmtRc(EmitterContext context)
-        {
-            context.GetOp<InstPrmtRc>();
-
-            context.TranslatorContext.GpuAccessor.Log("Shader instruction PrmtRc is not implemented.");
-        }
-
         public static void R2b(EmitterContext context)
         {
             context.GetOp<InstR2b>();
@@ -245,9 +211,7 @@ namespace Ryujinx.Graphics.Shader.Instructions
 
         public static void Ram(EmitterContext context)
         {
-            context.GetOp<InstRam>();
-
-            context.TranslatorContext.GpuAccessor.Log("Shader instruction Ram is not implemented.");
+            context.Add(Instruction.Ram, null);
         }
 
         public static void Rtt(EmitterContext context)
@@ -259,9 +223,7 @@ namespace Ryujinx.Graphics.Shader.Instructions
 
         public static void Sam(EmitterContext context)
         {
-            context.GetOp<InstSam>();
-
-            context.TranslatorContext.GpuAccessor.Log("Shader instruction Sam is not implemented.");
+            context.Add(Instruction.Sam, null);
         }
 
         public static void Setcrsptr(EmitterContext context)

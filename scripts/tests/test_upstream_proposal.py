@@ -11,6 +11,14 @@ spec=importlib.util.spec_from_file_location('proposal',ROOT/'scripts/propose_ups
 assert spec and spec.loader
 proposal=importlib.util.module_from_spec(spec);spec.loader.exec_module(proposal)
 class Proposal(unittest.TestCase):
+    def test_origin_is_explicit_and_never_the_parent(self):
+        for remote in ['https://github.com/Fixture/easy.git', 'git@github.com:Fixture/easy.git', 'ssh://git@github.com/Fixture/easy.git']:
+            with self.subTest(remote=remote), patch.object(proposal, 'git', return_value=remote):
+                self.assertEqual(proposal.repository(), 'Fixture/easy')
+        with patch.object(proposal, 'git', return_value='/tmp/local.git'):
+            with self.assertRaisesRegex(RuntimeError, 'GitHub origin'):
+                proposal.repository()
+
     def test_conflict_is_reported_on_separate_branch_only(self):
         original_run=subprocess.run
         with tempfile.TemporaryDirectory() as temp:
@@ -34,10 +42,10 @@ class Proposal(unittest.TestCase):
                     calls.append(args)
                     return subprocess.CompletedProcess(args,0,'[]' if args[1:3]==['pr','list'] else '', '')
                 return original_run(args,*a,**kwargs)
-            with patch.object(proposal,'ROOT',repo),patch.object(proposal,'git',side_effect=redirected_git),patch.object(proposal.subprocess,'run',side_effect=run):proposal.main()
+            with patch.object(proposal,'ROOT',repo),patch.object(proposal,'repository',return_value='Fixture/easy'),patch.object(proposal,'git',side_effect=redirected_git),patch.object(proposal.subprocess,'run',side_effect=run):proposal.main()
             self.assertEqual(git('rev-parse','HEAD'),before);self.assertEqual((repo/'README.md').read_text(),'our UI\n')
             self.assertEqual(json.loads((repo/'docs/upstream-sync.json').read_text())['integrated_head'],base)
             branch='origin/maintenance/upstream-'+head[:12]
             report=git('show',branch+':docs/pending-upstream.md');self.assertIn('Manual conflict resolution required',report)
-            self.assertIn('--draft',calls[-1]);self.assertNotIn('merge',calls[-1]);self.assertEqual(git('rev-parse','origin/main'),before)
+            self.assertIn('--draft',calls[-1]);self.assertEqual(calls[-1][calls[-1].index('--repo')+1],'Fixture/easy');self.assertEqual(calls[-1][calls[-1].index('--head')+1],'Fixture:'+branch.removeprefix('origin/'));self.assertNotIn('merge',calls[-1]);self.assertEqual(git('rev-parse','origin/main'),before)
 if __name__=='__main__':unittest.main()

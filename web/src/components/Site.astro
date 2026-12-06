@@ -67,6 +67,7 @@ const data = {
       <div class="game-info">
         <span class="game-console">{game.console === 'switch2' ? 'Switch 2' : 'Switch 1'}</span>
         <h3>{game.name}</h3>
+        {game.validation && <p>{game.validation === 'boot' ? (lang === 'es' ? 'Sólo arranque en Mac' : 'Mac startup only') : (lang === 'es' ? 'Perfil provisional · probado en Mac' : 'Provisional profile · Mac playtest')}</p>}
         <p>{game.versions.join(' · ') || t.notes}{game.console === 'switch2' && <span class="game-mac">{t.macPreparation}</span>}</p>
       </div>
       <span class="game-arrow" aria-hidden="true">↗</span>

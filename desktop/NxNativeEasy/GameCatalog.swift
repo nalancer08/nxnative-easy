@@ -12,10 +12,11 @@ struct CatalogGame: Identifiable, Equatable {
     let name: String
     let versions: [String]
     let artworkURL: URL?
+    let validation: String
     var isSwitch2:Bool {id.hasPrefix("04")}
     var consoleTitle:String {isSwitch2 ? "Switch 2" : "Switch 1"}
-    init(id:String,name:String,versions:[String],artworkURL:URL? = nil) {
-        self.id=id;self.name=name;self.versions=versions;self.artworkURL=artworkURL
+    init(id:String,name:String,versions:[String],artworkURL:URL? = nil,validation:String = "") {
+        self.id=id;self.name=name;self.versions=versions;self.artworkURL=artworkURL;self.validation=validation
     }
 
     func matches(_ query: String) -> Bool {
@@ -31,12 +32,19 @@ struct CatalogGame: Identifiable, Equatable {
 }
 
 struct GameCatalog {
+    private struct Evidence:Decodable {
+        struct Entry:Decodable {let id:String;let validation:String?}
+        let games:[Entry]
+    }
     // Read the installed checkout, not a manually maintained compatibility list.
     static func load(repo: URL) throws -> [CatalogGame] {
         let directory=repo.appendingPathComponent("dm/games",isDirectory:true)
         let children=try FileManager.default.contentsOfDirectory(at:directory,includingPropertiesForKeys:nil)
         let artworkFile=repo.appendingPathComponent("desktop/NxNativeEasy/game-artwork.json")
         let artwork=(try? JSONDecoder().decode([String:String].self,from:Data(contentsOf:artworkFile))) ?? [:]
+        let manifest=repo.appendingPathComponent("desktop/NxNativeEasy/game-catalog.json")
+        let evidence=(try? JSONDecoder().decode(Evidence.self,from:Data(contentsOf:manifest)))?.games ?? []
+        let validation=Dictionary(evidence.map {($0.id,$0.validation ?? "")},uniquingKeysWith: {first,_ in first})
         var games: [CatalogGame]=[]
         for child in children {
             let id=child.lastPathComponent
@@ -61,7 +69,7 @@ struct GameCatalog {
                 let candidate=repo.appendingPathComponent(path).resolvingSymlinksInPath()
                 if candidate.path.hasPrefix(repo.resolvingSymlinksInPath().path+"/"),FileManager.default.fileExists(atPath:candidate.path) {image=candidate}
             }
-            games.append(CatalogGame(id:id,name:name?.isEmpty == false ? name! : id,versions:versions,artworkURL:image))
+            games.append(CatalogGame(id:id,name:name?.isEmpty == false ? name! : id,versions:versions,artworkURL:image,validation:validation[id] ?? ""))
         }
         return games.sorted {
             let comparison=$0.name.localizedStandardCompare($1.name)
