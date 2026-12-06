@@ -2,9 +2,9 @@
 
 Read this file when resuming, then check Git status and public release metadata. It is a compact record, not evidence that pending work has shipped.
 
-## Active maintenance — 2026-12-06
+## Release source — 2026-12-06
 
-Published baseline is Easy 1.37.0/build 66 at efe98a148921. New work lives on `maintenance/engine-20261206` in the external `maintenance-20261206/candidate` checkout. Do not reset main or reuse the earlier November candidate.
+Previous published baseline: Easy 1.37.0/build 66 at efe98a148921. Easy 1.38.0/build 67 integrates PR #65 into main; final first-parent engine version is 1.0.20. Original PR #58 and #53 are marked merged, retaining their authors. External review checkout: `maintenance-20261206/candidate`. Do not reset main or reuse the November candidate.
 
 The candidate merges original main 52f772374 (1,848 commits since c4aa24c5), original Easy PR heads #58 and #53, plus EltonGu's release-environment and fork-proposal fixes. Current inventory is 463 applications. The official FighterZ profile supersedes the contributor's provisional texture flags. Community documentation request seedds/nxnative#2506 was incorporated manually as 5b315037; closed/unmerged on GitHub does not mean rejected.
 
@@ -12,7 +12,7 @@ Preserved: immutable Easy cloud history and primary-user/device pair recovery, b
 
 Runtime gates completed locally: 158 Easy tests (8 native-helper skips), 23 cloud-history tests, 74 iOS tests, native host/store and settings suites, 328 isolated tool files (initial failures repaired/rerun), 256 graphics targets (fixture adaptations and the M1/M2 AS fix covered separately), 13 catalog/localization tests, bilingual website, unsigned iOS link with current host shaders, and pinned Python/C lint with no baseline growth. Paired 45-second scratch-save smokes: Dread 60 → 60 fps; Zelda 59.6 → 60 fps, no crashes/new red lines/missing libraries. Full details and failed attempts: `docs/upstream-reviews/2026-12-06.md` and external `maintenance-20261206` evidence. No physical signing/install or live iCloud round trip was tested.
 
-Ready for final main integration through PR #65, portable packaging, immutable release tag and public-updater verification. Do not describe Easy 1.38.0/build 67 as published before its public download receipt exists. Keep source worktrees, game fixtures, release archives, current shader caches and all saves. Temporary simulators created: 0.
+Public release identity is v1.38.0/build 67. The final source uses a small main commit so legacy updaters can read it within 128 KiB. Publication evidence is `maintenance-20261206/release-final/public-download-verification.json` and `maintenance-20261206/COMPLETE.json` outside the repo; query GitHub’s latest release when resuming. These receipts are written only after public ZIP/signature/source/checksum and actual 1.37.0 updater verification. Keep source worktrees, game fixtures, release archives, current shader caches and all saves. Temporary simulators created: 0.
 
 ## Product and owner intent
 
