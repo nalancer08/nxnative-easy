@@ -48,7 +48,13 @@ def install_bundle(staged,output):
 
 
 def build_bundle(output,portable=False):
-    if (REPO/'.git').exists():
+    # The engine-history check compares the committed history against the full
+    # first-parent log, so it needs complete history. A shallow checkout (what
+    # install.sh makes with --depth 1) already carries the committed
+    # desktop/engine-history.json and cannot rebuild it, so build from that copy.
+    if (REPO/'.git').exists() and subprocess.run(
+            ['git','-C',str(REPO),'rev-parse','--is-shallow-repository'],
+            capture_output=True,text=True).stdout.strip() != 'true':
         subprocess.run(['python3',str(REPO/'scripts/sync_engine_history.py'),'--check'],check=True)
     contents=output/'Contents';macos=contents/'MacOS';macos.mkdir(parents=True,exist_ok=True)
     subprocess.run(['xcrun','swiftc','-parse-as-library','-swift-version','5','-target','arm64-apple-macosx26.0',
