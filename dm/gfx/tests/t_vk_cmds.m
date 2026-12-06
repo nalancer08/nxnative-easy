@@ -751,9 +751,11 @@ int main(void) {
         };
         h_vkCmdCopyImageToBuffer(cb, ds_dst, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, aspects, 2, regions); run(cb);
         const uint8_t *aspects_bytes = bytes(aspects);
-        const float *depth_values = (const float *)aspects_bytes;
+        // The Vulkan D24 depth aspect copies packed 24-bit UNORM words,
+        // even though Metal stores the backing texture as Depth32Float.
+        const uint32_t *depth_values = (const uint32_t *)aspects_bytes;
         ok = 1;
-        for (int i = 0; i < 4; i++) ok &= fabsf(depth_values[i] - 0.25f) < 1e-6f && aspects_bytes[16 + i] == 7;
+        for (int i = 0; i < 4; i++) ok &= fabsf((float)(depth_values[i] & 0xffffffu) / 16777215.0f - 0.25f) < 1e-6f && aspects_bytes[16 + i] == 7;
         CHECK(ok, "a scaled depth-only blit writes depth and preserves the destination stencil");
 
         // ---- Indirect draws ----

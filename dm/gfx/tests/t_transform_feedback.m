@@ -99,7 +99,7 @@ int main(int argc,char **argv) { @autoreleasepool {
     S.vbuf[0].address=(uint64_t)o1;S.vbuf[0].size=60;   // a vertex stream that is the first capture's output
     bind(o4,60);state(0,NULL);dw.first=11;tf_draw(pr,&dw,NULL);state(1,NULL);
     mtl_tf_stats(t2);CHECK(on?t2[2]==t1[2]&&t2[3]-t1[3]==1:t2[2]-t1[2]==1&&t2[3]==t1[3],"a capture that reads what a capture of the open pass wrote waits behind a barrier in the pass");
-    S.vbuf[0].address=0;S.vbuf[0].size=0;
+    state_vbuf_range(0,(NVNbufferRange){0,0});
     bind(o2,60);state(0,NULL);dw.first=20;tf_draw(pr,&dw,NULL);state(1,NULL);   // written before the barrier: joins
     bind(o4,60);state(0,NULL);dw.first=30;tf_draw(pr,&dw,NULL);state(1,NULL);   // written after it: another barrier, so the later capture's bytes stay
     mtl_tf_stats(t3);CHECK(on?t3[2]==t2[2]&&t3[3]-t2[3]==1:t3[2]-t2[2]==2,"a capture into a range written since the pass's last barrier waits behind another, one into a range written before it joins");
@@ -115,23 +115,27 @@ int main(int argc,char **argv) { @autoreleasepool {
     S.vbuf[0].address=(uint64_t)c5;S.vbuf[0].size=32;   // a vertex stream that is a saved state
     bind(o3,60);state(0,NULL);dw.first=60;tf_draw(pr,&dw,NULL);state(2,c6);
     mtl_tf_stats(t2);CHECK(t2[2]-t1[2]==1,"a capture that reads a control buffer saved in the open pass starts another pass, after the saves");
-    S.vbuf[0].address=0;S.vbuf[0].size=0;finish();
+    state_vbuf_range(0,(NVNbufferRange){0,0});finish();
     CHECK(c4[0]==60&&c4[4]==3&&c4[5]==1&&c5[0]==40&&c5[4]==2&&c6[0]==60&&c6[4]==3,"each control buffer holds its own capture's offsets and count");
     for(unsigned i=0;i<3;i++){record(o1+5*i,i+40);record(o3+5*i,i+60);}record(o2,50);record(o2+5,51);
     mtl_sub_begin();bind(o1,100);state(0,NULL);dw.first=2;dw.count=3;tf_draw(pr,&dw,NULL);dw.first=7;dw.count=4;tf_draw(pr,&dw,NULL);state(1,ctl3);finish();
     CHECK(ctl3[0]==100&&ctl3[4]==5&&ctl3[5]==1,"an end with a control buffer saves the state the CPU kept: offsets, the count clipped to the buffer");
     record(o1+15,7);record(o1+20,8);
     // An inline update made while the capture pass is open is deferred: a capture that reads it or writes over it starts another pass, after the update has landed
+    // Declare the stream consumed by this hazard fixture and use production
+    // state setters so cached stream/range decisions are invalidated.
+    pr->sh[0]->rf.nv=1;pr->sh[0]->rf.v[0].nvn=0;
+    p_bind_vattr va={.n=1};va_st attr={.fmt=0x0a,.stream=0};memcpy(va.st,&attr,sizeof attr);state_bind_vattr(&va);
     uint8_t *upd=(uint8_t *)memory+12288,bytes[64];memset(bytes,0x5a,sizeof bytes);memset(upd,0,64);
     mtl_sub_begin();mtl_tf_stats(t0);dw.count=3;
     bind(o1,60);state(0,NULL);dw.first=70;tf_draw(pr,&dw,NULL);state(1,NULL);
     mtl_sub_update(bytes,(uint64_t)upd,64);
     bind(o2,60);state(0,NULL);dw.first=80;tf_draw(pr,&dw,NULL);state(1,NULL);
     mtl_tf_stats(t1);CHECK(on?t1[2]-t0[2]==1&&g_nubd==1:t1[2]-t0[2]==2,"an inline update that no capture reads leaves the capture pass open");
-    S.vbuf[0].address=(uint64_t)upd;S.vbuf[0].size=64;   // a vertex stream the update wrote
+    state_vbuf_range(0,(NVNbufferRange){(uint64_t)upd,64});   // a vertex stream the update wrote
     bind(o3,60);state(0,NULL);dw.first=90;tf_draw(pr,&dw,NULL);state(1,NULL);
     mtl_tf_stats(t2);CHECK(t2[2]-t1[2]==1&&!g_nubd,"a capture that reads an inline update deferred in the open pass starts another pass, after the update");
-    S.vbuf[0].address=0;S.vbuf[0].size=0;
+    state_vbuf_range(0,(NVNbufferRange){0,0});
     mtl_sub_update(bytes,(uint64_t)o4,60);
     bind(o4,60);state(0,NULL);dw.first=100;tf_draw(pr,&dw,NULL);state(1,NULL);
     mtl_tf_stats(t3);CHECK(t3[2]-t2[2]==1,"a capture into a range an inline update deferred in the open pass wrote starts another pass");
@@ -141,9 +145,9 @@ int main(int argc,char **argv) { @autoreleasepool {
     // A capture into what an earlier capture of the pass read (a vertex stream) waits for it too
     float *o5=output+384;
     mtl_sub_begin();mtl_tf_stats(t0);dw.count=3;
-    S.vbuf[0].address=(uint64_t)o5;S.vbuf[0].size=60;
+    state_vbuf_range(0,(NVNbufferRange){(uint64_t)o5,60});
     bind(o1,60);state(0,NULL);dw.first=110;tf_draw(pr,&dw,NULL);state(1,NULL);
-    S.vbuf[0].address=0;S.vbuf[0].size=0;
+    state_vbuf_range(0,(NVNbufferRange){0,0});
     bind(o2,60);state(0,NULL);dw.first=120;tf_draw(pr,&dw,NULL);state(1,NULL);   // reads nothing of the first, writes elsewhere: joins
     mtl_tf_stats(t1);CHECK(on?t1[2]-t0[2]==1&&t1[3]==t0[3]:t1[2]-t0[2]==2,"captures into separate ranges with separate reads share the pass with no barrier");
     bind(o5,60);state(0,NULL);dw.first=130;tf_draw(pr,&dw,NULL);state(1,NULL);
