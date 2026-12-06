@@ -1,7 +1,7 @@
 {
   "schema": 2,
-  "number": 378,
-  "version": "1.0.23",
+  "number": 379,
+  "version": "1.0.24",
   "versions": {
     "355": "1.0.0",
     "356": "1.0.1",
@@ -26,11 +26,19 @@
     "375": "1.0.20",
     "376": "1.0.21",
     "377": "1.0.22",
-    "378": "1.0.23"
+    "378": "1.0.23",
+    "379": "1.0.24"
   },
-  "revision": "4d11b1e59125eb291d318158ab8b15e216f940a9",
+  "revision": "23f5cc719859af1e034fbc941e8829a5d1f26ff8",
   "upstream": "52f772374cf0e64ec3885d7e99774d617841288d",
   "entries": [
+    {
+      "number": 379,
+      "version": "1.0.24",
+      "revision": "23f5cc719859af1e034fbc941e8829a5d1f26ff8",
+      "date": "2026-12-06T02:10:42-06:00",
+      "title": "Keep acceleration structures valid on M1 and M2 GPU families"
+    },
     {
       "number": 378,
       "version": "1.0.23",
@@ -191,13 +199,6 @@
       "revision": "0031fe49bb31b706fc2f23f8d4950922506a637c",
       "date": "2026-11-04T01:31:26-06:00",
       "title": "Fix the production iOS audio framework dependency and expose linker diagnostics"
-    },
-    {
-      "number": 355,
-      "version": "1.0.0",
-      "revision": "d9dc1087fb85422c787ae6e3cb72a9c4c1a2b42c",
-      "date": "2026-11-03T19:09:26-06:00",
-      "title": "Rebuild Easy as a game launcher with managed iCloud saves and original 3D art"
     }
   ],
   "sources": {
@@ -828,6 +829,9 @@
     "455777ada11c9bebff43d0f8d72bf9282baf6ec9": 377,
     "70e7f3a5348b8fbc985f9caee08d7a3d6efc24c2": 377,
     "20502955692becb246989982c48553affb0acb80": 377,
-    "4d11b1e59125eb291d318158ab8b15e216f940a9": 378
+    "4d11b1e59125eb291d318158ab8b15e216f940a9": 378,
+    "0d28b8ae165054af809e49cd00e5ed6f2796fa0e": 378,
+    "d15795307cd3d565eedfe0eef32b3437443de421": 378,
+    "23f5cc719859af1e034fbc941e8829a5d1f26ff8": 379
   }
 }
