@@ -1,7 +1,7 @@
 {
   "schema": 2,
-  "number": 374,
-  "version": "1.0.19",
+  "number": 377,
+  "version": "1.0.22",
   "versions": {
     "355": "1.0.0",
     "356": "1.0.1",
@@ -22,11 +22,35 @@
     "371": "1.0.16",
     "372": "1.0.17",
     "373": "1.0.18",
-    "374": "1.0.19"
+    "374": "1.0.19",
+    "375": "1.0.20",
+    "376": "1.0.21",
+    "377": "1.0.22"
   },
-  "revision": "21bc52d50f6da293ebd441cb010e2c71e5366d9a",
-  "upstream": "c4aa24c57bff65e7a963db539123a260691e4dbe",
+  "revision": "455777ada11c9bebff43d0f8d72bf9282baf6ec9",
+  "upstream": "52f772374cf0e64ec3885d7e99774d617841288d",
   "entries": [
+    {
+      "number": 377,
+      "version": "1.0.22",
+      "revision": "455777ada11c9bebff43d0f8d72bf9282baf6ec9",
+      "date": "2026-12-06T01:32:37-06:00",
+      "title": "Adapt Easy packaging, save ownership and release automation to the current engine"
+    },
+    {
+      "number": 376,
+      "version": "1.0.21",
+      "revision": "d0d2eceb1deef4128f9c50ca418ca994ccc5f716",
+      "date": "2026-12-06T01:19:27-06:00",
+      "title": "Merge nxnative through 52f772374, retaining Easy save history and installer"
+    },
+    {
+      "number": 375,
+      "version": "1.0.20",
+      "revision": "c0f7bcc248a0b1d8bd136a95b36d2f1380859305",
+      "date": "2026-12-06T01:08:35-06:00",
+      "title": "Merge PR #53: add contributed FighterZ profile"
+    },
     {
       "number": 374,
       "version": "1.0.19",
@@ -173,27 +197,6 @@
       "revision": "9933f3e7bc34487eff412c0ba91c3f2564f9e6bd",
       "date": "2026-11-03T14:01:59-06:00",
       "title": "Build one game library around cloud saves and device presence"
-    },
-    {
-      "number": 353,
-      "version": null,
-      "revision": "7b4867b574a494b43eca1ebbcdd9d9bb7290b2df",
-      "date": "2026-11-03T10:58:17-06:00",
-      "title": "Resume automatic checking when a late save begins downloading"
-    },
-    {
-      "number": 352,
-      "version": null,
-      "revision": "46e84d6128ba9c30f3f2c8739bfed9797597b11a",
-      "date": "2026-11-03T10:40:52-06:00",
-      "title": "Automatically retry pending save continuity before play"
-    },
-    {
-      "number": 351,
-      "version": null,
-      "revision": "1f9da89e29896a7b31d7ea6491321346e599485f",
-      "date": "2026-11-02T18:21:16-06:00",
-      "title": "Keep the checkpoint lease until claimed workers finish"
     }
   ],
   "sources": {
@@ -812,6 +815,16 @@
     "3cc0425f471edf073d013b01cd30e2989efda708": 372,
     "a826549c2c2f8e13eda5a8421ef17ea38f686d21": 372,
     "12f64d267073c19346143a0833d9a1d8988291b0": 373,
-    "21bc52d50f6da293ebd441cb010e2c71e5366d9a": 374
+    "21bc52d50f6da293ebd441cb010e2c71e5366d9a": 374,
+    "d1a8d4f7844d851433330a3545b22977d18c296a": 374,
+    "efe98a1489216145e2ec3617f081602093ee3e28": 374,
+    "bf5a4c66380089388a52e73eca664229be8e5add": 374,
+    "da1c845425ccdce1c4059bf40c0ca68d6e000388": 374,
+    "c0f7bcc248a0b1d8bd136a95b36d2f1380859305": 375,
+    "d0d2eceb1deef4128f9c50ca418ca994ccc5f716": 376,
+    "6a62010f16702f5e808442a217a280c6e15edb18": 376,
+    "bc3d8fd903b319c3dc48b86aa206ae2161cdb892": 376,
+    "455777ada11c9bebff43d0f8d72bf9282baf6ec9": 377,
+    "70e7f3a5348b8fbc985f9caee08d7a3d6efc24c2": 377
   }
 }
