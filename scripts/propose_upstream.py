@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Open/update one review branch for upstream main. Never merge or approve it."""
 import json
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -12,12 +13,22 @@ BRANCH_PREFIX='maintenance/upstream-'
 def git(*args):return subprocess.check_output(['git',*args],cwd=ROOT,text=True).strip()
 
 
+def repository():
+    """Resolve our actual push destination, independent of gh's fork-parent default."""
+    remote = git('remote', 'get-url', '--push', 'origin')
+    match = re.fullmatch(r'(?:https://github[.]com/|git@github[.]com:|ssh://git@github[.]com/)([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:[.]git)?/?', remote)
+    if not match:
+        raise RuntimeError('The upstream proposal needs a GitHub origin push destination.')
+    return match[1]
+
+
 def main():
     state=json.loads((ROOT/'docs/upstream-sync.json').read_text());base=state['integrated_head']
     git('fetch','https://github.com/seedds/nxnative.git','main');head=git('rev-parse','FETCH_HEAD')
     branch=BRANCH_PREFIX+head[:12]
     if head==base:print('Upstream unchanged');return
-    current=subprocess.run(['gh','pr','list','--head',branch,'--state','open','--json','number,body'],cwd=ROOT,capture_output=True,text=True,check=True)
+    repo=repository()
+    current=subprocess.run(['gh','pr','list','--repo',repo,'--head',branch,'--state','open','--json','number,body'],cwd=ROOT,capture_output=True,text=True,check=True)
     existing=json.loads(current.stdout)
     if existing and head in existing[0]['body']:print('Existing proposal already covers this revision');return
     with tempfile.TemporaryDirectory(prefix='upstream-proposal-') as folder:
@@ -46,12 +57,9 @@ def main():
             command('git','commit','-m','Propose upstream review through '+head[:12])
             command('git','push','origin','HEAD:refs/heads/'+branch,'--no-force')
             body=Path(folder)/'body.md';body.write_text('Review upstream `'+head+'` since `'+base+'`.\n\n'+status+'\n\nNo automatic merge or release. Follow the maintenance guide and preserve all Easy workflows, game identities and saves.')
-            # This repository is a fork: name it and the head with its owner, so gh creates the PR in the fork (not its parent) and resolves the pushed branch. A bare --head branch made gh resolve base against the parent repo and fail on every run.
-            repo=subprocess.run(['gh','repo','view','--json','nameWithOwner','-q','.nameWithOwner'],cwd=candidate,text=True,capture_output=True).stdout.strip()
-            owner=repo.split('/')[0] if '/' in repo else ''
-            head_ref=(owner+':'+branch) if owner else branch
+            head_ref=repo.split('/')[0]+':'+branch
             args=['gh','pr','edit',str(existing[0]['number'])] if existing else ['gh','pr','create','--draft','--base','main','--head',head_ref]
-            if repo:args+=['--repo',repo]
+            args+=['--repo',repo]
             command(*args,'--title','Review upstream '+head[:12],'--body-file',str(body))
         finally:git('worktree','remove','--force',str(candidate))
 

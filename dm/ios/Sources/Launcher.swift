@@ -100,7 +100,7 @@ private struct LauncherView: View {
                     ForEach(m.settings.filter { $0.basic && m.visible($0) }) { SettingLine($0, m).equatable() }
                     AccountUserRow(checking: checking)
                     CloudSavePanel(model: cloud)
-                    Text("iCloud sync covers User 1. Other local users keep separate saves on this device.").font(.footnote).foregroundStyle(.secondary)
+                    Text(cloud.text("iCloud sync covers User 1. Other local users keep separate saves on this device.", "iCloud sincroniza al Usuario 1. Los demás usuarios conservan sus partidas por separado en este dispositivo.")).font(.footnote).foregroundStyle(.secondary)
                 }
                 if PrewarmManifestUpdate.available || PrewarmUpload.available {
                     Box {

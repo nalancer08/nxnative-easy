@@ -22,6 +22,8 @@ defaults:
 
 jobs:
   release-dmg:
+    # The upstream GUI is separate from Easy; its publisher must not replace Easy releases in forks.
+    if: github.repository == 'seedds/nxnative'
     name: Build and release macOS GUI (.dmg)
     runs-on: xcode-27
     timeout-minutes: 20

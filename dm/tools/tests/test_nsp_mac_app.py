@@ -184,8 +184,8 @@ class PackReuse(unittest.TestCase):
             'pso/prebuilt.tsv': b'prebuilt', 'pso/rest_pairs.tsv': b'rest', 'pso/archive.tsv': b'index',
             'pso/gpu-prewarm-00.mtl4a': b'bases', 'pso/gpu-prewarm-00.keys': b'DMPSOIX1', 'pso/prewarm.tsv': b'stamp',   # --prebake's files and their index
             'env.txt': b'DM_TEST=1', 'split.tsv': b'split', 'icon.jpg': b'jpeg', 'source/launcher.c': b'launcher',
-            'host/romfs_image.h': b'validator', 'host/save_sync.c': b'sync', 'host/save_sync.h': b'sync api', 'host/save_sync_apple.m': b'apple sync', 'host/session_events.c': b'events', 'host/session_events.h': b'events api', 'tools/romfs.py': b'reader', 'tools/nso_syms.py': b'symbols',
-            'source/Launcher.swift': b'window', 'ios/Sources/LauncherSettings.swift': b'model', 'ios/Sources/LauncherRow.swift': b'rows', 'ios/Sources/LauncherUsers.swift': b'users', 'ios/Sources/SaveSyncReport.swift': b'report',
+            'host/romfs_image.h': b'validator', 'host/cloud_saves.m': b'sync', 'host/cloud_saves.h': b'sync api', 'host/save_archive.c': b'apple sync', 'host/session_events.c': b'events', 'host/session_events.h': b'events api', 'tools/romfs.py': b'reader', 'tools/nso_syms.py': b'symbols', 'tools/save_compat.py': b'compatibility inputs',
+            'source/Launcher.swift': b'window', 'ios/Sources/LauncherSettings.swift': b'model', 'ios/Sources/LauncherRow.swift': b'rows', 'ios/Sources/LauncherUsers.swift': b'users', 'ios/Sources/CloudSavePanel.swift': b'report',
             'ios/Sources/PrewarmUpload.swift': b'upload',
         }
         for n in pack_app.TABLES: files['profile/' + n] = n.encode()
@@ -338,8 +338,8 @@ class PackReuse(unittest.TestCase):
         names = ['dmhost', 'patched/main.patched.bin', 'patched/main.fixups.tsv', 'patched/main.gates.tsv', 'patched/main.cuts.tsv',
                  'patched/main.obs.tsv', 'patched/nro.tsv', 'msl/k.metallib', 'msl/k.json', 'msl/inputs.tsv', 'font/nintendo_ext.ttf',
                  'pso/gpu.mtl4a', 'pso/prebuilt.tsv', 'pso/rest_pairs.tsv', 'pso/archive.tsv', 'pso/gpu-prewarm-00.mtl4a', 'pso/gpu-prewarm-00.keys', 'pso/prewarm.tsv', 'env.txt', 'icon.jpg', 'source/launcher.c',
-                 'tools/nso_syms.py', 'source/Launcher.swift', 'ios/Sources/LauncherSettings.swift', 'ios/Sources/LauncherRow.swift', 'ios/Sources/LauncherUsers.swift', 'ios/Sources/SaveSyncReport.swift',   # the settings window's sources
-                 'host/save_sync.c', 'host/save_sync.h', 'host/save_sync_apple.m', 'host/hle_account_users.c', 'host/account_users.h',   # the cloud-save and local-account code the launcher links
+                 'tools/nso_syms.py', 'source/Launcher.swift', 'ios/Sources/LauncherSettings.swift', 'ios/Sources/LauncherRow.swift', 'ios/Sources/LauncherUsers.swift', 'ios/Sources/CloudSavePanel.swift',   # the settings window's sources
+                 'host/cloud_saves.m', 'host/cloud_saves.h', 'host/save_archive.c', 'host/hle_account_users.c', 'host/account_users.h',   # the cloud-save and local-account code the launcher links
                  'host/input_map.h', 'host/dm_input.h']   # the host's input-map parser shared with the launcher
         names += ['profile/' + n for n in pack_app.TABLES]
         for name in names:
@@ -398,15 +398,17 @@ class PackReuse(unittest.TestCase):
         self.assertIn('-c', c); self.assertIn('-parse-as-library', s)
         self.assertEqual(s[s.index('-o') + 1], str(Path(self.args.out).resolve().with_name('Game.app.partial') / 'Contents/MacOS/nxnative'))
         self.assertIn(c[c.index('-o') + 1], s)   # launcher.c's object, with its main
-        sync = next(c for c in self.commands if Path(c[0]).name == 'clang' and '-o' in c and c[-1].endswith('save_sync.c'))
-        self.assertIn(sync[sync.index('-o') + 1], s)   # save_sync.c's object: the launcher sends the save once the host has exited
-        sync_apple = next(c for c in self.commands if Path(c[0]).name == 'clang' and '-o' in c and c[-1].endswith('save_sync_apple.m'))
-        self.assertIn('-fobjc-arc', sync_apple)
-        self.assertIn(sync_apple[sync_apple.index('-o') + 1], s)   # save_sync_apple.m's object: NSFileCoordinator wrapper shared with host/iOS
+        sync = next(c for c in self.commands if Path(c[0]).name == 'clang' and '-o' in c and c[-1].endswith('cloud_saves.m'))
+        self.assertIn(sync[sync.index('-o') + 1], s)   # Easy's immutable save runtime is linked in the launcher
+        sync_apple = next(c for c in self.commands if Path(c[0]).name == 'clang' and '-o' in c and c[-1].endswith('save_archive.c'))
+        self.assertIn('-fobjc-arc', sync)
+        self.assertIn('-fobjc-arc-exceptions', sync)
+        self.assertNotIn('-fobjc-arc', sync_apple)
+        self.assertIn(sync_apple[sync_apple.index('-o') + 1], s)   # the independent save archive codec is linked too
         events = next(c for c in self.commands if Path(c[0]).name == 'clang' and '-o' in c and c[-1].endswith('session_events.c'))
         self.assertIn(events[events.index('-o') + 1], s)   # session_events.c's object: pre-spawn boot_failed events under DM_EVENTS
         self.assertEqual([Path(x).name for x in s if x.endswith('.swift')], [
-            'Launcher.swift', 'LauncherSettings.swift', 'LauncherRow.swift', 'LauncherUsers.swift', 'SaveSyncReport.swift', 'PrewarmUpload.swift',
+            'Launcher.swift', 'LauncherSettings.swift', 'LauncherRow.swift', 'LauncherUsers.swift', 'CloudSavePanel.swift', 'PrewarmUpload.swift',
         ])
 
     def test_selected_file_modes_and_file_additions_and_removals_invalidate(self):
@@ -1093,9 +1095,9 @@ class App(unittest.TestCase):
             subprocess.run(['defaults', 'delete', domain], capture_output=True)
             Path(os.path.expanduser(f'~/Library/Preferences/{domain}.plist')).unlink(missing_ok=True)
 
-    def test_local_users_and_per_user_post_exit_sync(self):
+    def test_local_users_preserve_primary_cloud_identity(self):
         """Mac launcher reads account.user from app preferences, validates against <DM_SAVE>.users, respects DM_USER and DM_SAVE overrides,
-        keeps DM_SAVE on the title's save root (so pso_user.tsv stays shared), and uploads user N's save_userN to save_userN.dmsync on exit."""
+        keeps DM_SAVE on the title's save root (so pso_user.tsv stays shared), and leaves extra local users outside Easy's primary-user cloud history."""
         domain = f'org.nxnative.test.{uuid.uuid4().hex}'
         app = self.tmp / 'Users.app'; shutil.rmtree(app, ignore_errors=True)
         args = argparse.Namespace(**{**vars(self.args), 'out': str(app), 'bundle_id': domain})
@@ -1122,13 +1124,14 @@ class App(unittest.TestCase):
             r = run()
             self.assertEqual(r.get('DM_USER'), '2')
             self.assertEqual(r.get('DM_SAVE'), str(sup / 'save'))
-            self.assertEqual(r.get('DM_SAVE_SYNC'), str(cloud))
-            self.assertTrue((cloud / TID / 'save_user2.dmsync').is_file())
+            self.assertNotIn('DM_SAVE_SYNC', r)
+            self.assertFalse((cloud / TID / 'save_user2.dmsync').exists())
+            self.assertEqual((sup / 'save_user2/p2.bin').read_bytes(), b'user2-data')
             self.assertFalse((cloud / TID / 'save.dmsync').exists())
-            # Launch DM_USER=1 overrides saved account.user=2 and uploads user 1 to save.dmsync
+            # Launch DM_USER=1 overrides saved account.user=2 without enabling the excluded mutable protocol
             r = run(DM_USER='1')
             self.assertEqual(r.get('DM_USER'), '1')
-            self.assertTrue((cloud / TID / 'save.dmsync').is_file())
+            self.assertFalse((cloud / TID / 'save.dmsync').exists())
             # Unregistered saved slot (3) or invalid slot (9) falls back to User 1 (DM_USER unset)
             subprocess.run(['defaults', 'write', domain, 'account.user', '-string', '3'], check=True)
             r = run(DM_SAVE_SYNC='0')

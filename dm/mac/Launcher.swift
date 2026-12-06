@@ -169,7 +169,7 @@ struct LauncherView: View {
                 if m.values["DM_MIC"] == "1" { MicrophoneDeviceRow() }
                 AccountUserRow(checking: checking)
                 CloudSavePanel(model: cloud)
-                Text("iCloud sync covers User 1. Other local users keep separate saves on this Mac.").font(.footnote).foregroundStyle(.secondary)
+                Text(cloud.text("iCloud sync covers User 1. Other local users keep separate saves on this Mac.", "iCloud sincroniza al Usuario 1. Los demás usuarios conservan sus partidas por separado en este Mac.")).font(.footnote).foregroundStyle(.secondary)
             }
             if PrewarmManifestUpdate.available || PrewarmUpload.available {
                 Box {

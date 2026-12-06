@@ -112,6 +112,8 @@ ALLOW_SHADER_REGRESSIONS = False        # shaders that translated in this game's
                                         #   True packs the app without them
 ALLOW_OTHER_METAL = False               # an NVN game's shaders are built only with the Metal compiler they were tested with (dm/gfx/tools/dmsh_chain.lock: Xcode 27.2); another one stops the build,
                                         #   as its shaders can render wrong pictures (GitHub issue #242). True builds them with this Mac's Metal compiler anyway
+ROMFS_IMAGE = True                     # Easy explicitly selects the directory form until transfer capabilities support images.
+PRUNE_STALE_CHAINS = False             # Cleaning caches requires the CLI flag or Easy preview consent.
 PROVISIONAL = False                     # build from a provisional profile even when dm/games has one for the game (to test the guesses; the profile goes to PROFILE_OUT / <build folder>/profile)
 HEAP_CHECK = True                       # a provisional profile whose game has virtual address memory and sets a heap: boot it on the Mac until its heap request (a few seconds) to size the heap region; with virtual address memory, the address region check too (also for a derived profile)
 HEAP_CHECK_SECS = 30                    # the longest heap check (it stops at the first heap request, or HEAP_CHECK_NNMAIN_SECS into nnMain without one)
@@ -3370,7 +3372,9 @@ def build_shaders(py, repo, sh, xlate, env, logs, g, pkg_key=None, mac=False, se
     if key:
         for k in (kmac,) if mac else (kf, kmac) if keep_mac else (kf,): k.write_text(f'{key}\n{note}\n')
     if not seen:   # last: a build that stopped before here keeps the old libraries and cache entries
-        if PRUNE_STALE_CHAINS: prune_stale_chains(sh, chain); prune_shader_cache(sh, chain)
+        if PRUNE_STALE_CHAINS:
+            PROG.set(step='pruning old libraries and cache entries')
+            prune_stale_chains(sh, chain); prune_shader_cache(sh, chain)
         pack_libraries(sh, chain, None if mac else pull)
         if mac: rmtree(sh / 'partial')   # the whole library replaces a partial one; partial-keys.txt stays
     PROG.end(summary)

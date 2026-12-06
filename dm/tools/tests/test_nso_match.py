@@ -18,7 +18,6 @@ import tempfile
 from types import SimpleNamespace
 from typing import Any
 import unittest
-from typing import Any
 from unittest.mock import patch
 
 TOOLS = Path(__file__).resolve().parents[1]

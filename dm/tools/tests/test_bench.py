@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 # scripts/bench.py: the measured window of the host's per-frame rows (DM_NVN_TSV) and the percentiles taken from it, and the profiles' bench.tsv routes
-import argparse, contextlib, importlib.util, io, json, os, signal, subprocess, sys, tempfile, time, unittest
+import argparse, contextlib, shlex, importlib.util, io, json, os, signal, subprocess, sys, tempfile, time, unittest
 from pathlib import Path
 from unittest import mock
+
+PYTHON_HEADER = '#!/bin/sh\n\'\'\'exec\' __PYTHON__ "$0" "$@"\n\' \'\'\'\n'.replace("__PYTHON__", shlex.quote(sys.executable))
 
 REPO = Path(__file__).resolve().parents[3]
 spec = importlib.util.spec_from_file_location('bench', REPO / 'scripts/bench.py'); bench = importlib.util.module_from_spec(spec); spec.loader.exec_module(bench)
@@ -92,8 +94,7 @@ class Bench(unittest.TestCase):
             (root / 'variant/patched_v0').mkdir(parents=True)
             (root / 'variant/msl').mkdir(); (root / 'variant/pso').mkdir(); (root / 'variant/shmap.tsv').write_text('# synthetic\n')
             host = root / 'variant/host'
-            host.write_text(f'''#!{sys.executable}
-import os, pathlib, signal, sys
+            host.write_text(f'''{PYTHON_HEADER}import os, pathlib, signal, sys
 paths = [sys.argv[1]] + [os.environ[k] for k in ('DM_ROOT', 'DM_ROMFS', 'DM_SAVE', 'DM_TEMP', 'DM_MSL_DIR', 'DM_NVN_SHMAP', 'DM_NVN_TSV', 'DM_CTL', 'DM_PSO_BUNDLE')]
 assert all(pathlib.Path(p).is_absolute() for p in paths), paths
 assert pathlib.Path(sys.argv[1]).is_dir()
@@ -215,8 +216,7 @@ esac
             root = Path(d); gid = '01007EF00011E000'; build = root / f'{gid}_build'; out = root / 'out'
             for sub in ('patched_v0', 'extract/v0/RomFS', 'run/save'): (build / sub).mkdir(parents=True)
             good_host = root / 'good_host'
-            good_host.write_text(f'''#!{sys.executable}
-import os, pathlib, signal
+            good_host.write_text(f'''{PYTHON_HEADER}import os, pathlib, signal
 pathlib.Path(os.environ['DM_NVN_TSV']).write_text('1\\t@t_s\\t0.01\\n1\\t@frame_ms\\t16\\n')
 pathlib.Path('shot_1s.png').write_bytes(b'old-png')
 (pathlib.Path(os.environ['DM_TEMP']) / 'stale.tmp').write_text('old-temp')
@@ -226,8 +226,7 @@ while True: signal.pause()
 ''')
             good_host.chmod(0o755)
             silent_host = root / 'silent_host'
-            silent_host.write_text(f'''#!{sys.executable}
-import pathlib, signal
+            silent_host.write_text(f'''{PYTHON_HEADER}import pathlib, signal
 pathlib.Path('host.ready').touch()
 while True: signal.pause()
 ''')
@@ -311,8 +310,7 @@ class Stop(unittest.TestCase):
         root = Path(d.name); self.build = root / f'{self.GID}_build'; self.lock = root / 'measure.lock'; self.marker = root / 'host.pid'
         for sub in ('patched_v0', 'extract/v0/RomFS', 'run/save'): (self.build / sub).mkdir(parents=True)
         self.host = root / 'host'; self.out = root / 'out'
-        self.host.write_text(f'''#!{sys.executable}
-import os, signal, sys
+        self.host.write_text(f'''{PYTHON_HEADER}import os, signal, sys
 if os.environ.get('FAKE_HOST_IGNORE_TERM'): signal.signal(signal.SIGTERM, signal.SIG_IGN)
 open({str(self.marker)!r} + '.tmp', 'w').write(str(os.getpid())); os.rename({str(self.marker)!r} + '.tmp', {str(self.marker)!r})
 while True: signal.pause()

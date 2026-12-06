@@ -473,6 +473,7 @@ class Nvn(Base):
         with mock.patch.object(nsp, 'BUILD_STARTED', '2026-03-01 000000'), mock.patch.object(nsp, 'say', said.append): nsp.empty_obsolete(self.sh.parent)
         self.assertFalse(ob.exists()); self.assertEqual(said, [])
 
+    @mock.patch.object(nsp, 'PRUNE_STALE_CHAINS', True)
     def test_prune_shader_cache_needs_success_and_the_list(self):   # a failed build, or libraries from before the list, keep every entry
         self.build(False); self.cas(OLD)
         (self.sh / 'ios' / f'b-{CHAIN}.key').unlink()   # not reused: the step runs, and fails

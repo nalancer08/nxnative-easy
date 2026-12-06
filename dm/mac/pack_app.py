@@ -557,7 +557,7 @@ def pack(a):
     shutil.copy(a.host, mac / 'dmhost')   # data and mode, not the build's extended attributes (copy2 would carry them into the app)
 
     step('save continuity content identity')
-    save_programs=[(n,pmods[0].parent,prom) for n,prom,_,_,pmods,_,_ in programs]
+    save_programs=[(n,pmods[0].parent,prom) for n,prom,_,_,pmods,_,_,_ in programs]
     (dm / 'save-compat.json').write_text(json.dumps(save_compat.manifest(a.title_id, a.version or '1.0', a.patched, a.romfs, a.aoc, save_programs), sort_keys=True) + '\n')
     copy(mods, dm, clone['mods'])
     if tables: copy(tables, dm, False)

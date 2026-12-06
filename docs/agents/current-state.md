@@ -2,11 +2,15 @@
 
 Read this file when resuming, then check Git status and public release metadata. It is a compact record, not evidence that pending work has shipped.
 
-## Active maintenance — 2026-11-14
+## Active maintenance — 2026-12-06
 
-Easy 1.36.3/build 65 is the last published application before this integration. The website and both README files use the searchable text compatibility catalog and original web art. The upstream community listing request is seedds/nxnative#2506.
+Published baseline is Easy 1.37.0/build 66 at efe98a148921. New work lives on `maintenance/engine-20261206` in the external `maintenance-20261206/candidate` checkout. Do not reset main or reuse the earlier November candidate.
 
-The current candidate pulls 262 engine commits through upstream c4aa24c5 and adapts #2691's Metal cache safeguard. Its catalog has 170 applications (153 Switch 1, 17 Switch 2). Easy's append-only iCloud history, game exports, signing identities, directory RomFS transfer and opt-in shader cleanup carry forward. The 1.37.0/build 66 metadata is for the candidate. Follow PR #40 for validation and check the public tag and release assets for the shipping state. See [the integration review](../upstream-reviews/2026-11-14.md).
+The candidate merges original main 52f772374 (1,848 commits since c4aa24c5), original Easy PR heads #58 and #53, plus EltonGu's release-environment and fork-proposal fixes. Current inventory is 463 applications. The official FighterZ profile supersedes the contributor's provisional texture flags. Community documentation request seedds/nxnative#2506 was incorporated manually as 5b315037; closed/unmerged on GitHub does not mean rejected.
+
+Preserved: immutable Easy cloud history and primary-user/device pair recovery, bundle identities, non-copying inputs, directory RomFS and opt-in cleanup, source-matched metadata-only NativeAOT inspection and the four editable touch profiles. Adapted native portrait/basic/advanced menus, keyboard support and local users. User 1 remains the cloud identity; Users 2–8 stay local and are labelled. Store ownership was extracted into `save_store.c` without importing mutable sync or automatic backup pruning. Upstream's GUI publisher is restricted to its own repository.
+
+Validation/publication is in progress. Native host suite, 23 cloud-history tests, settings-model tests and unsigned iOS link/resources have passed. Full graphics, tool, lint and three owned-game comparisons are running with scratch saves. See `maintenance-20261206/active-state.json` outside the repo for disk baseline and task artifacts. No simulator, physical-device signing or install was used. Keep source worktrees, owned game fixtures, release archives and all saves. Do not describe the 1.38.0/build 67 candidate as published until public ZIP/updater verification passes.
 
 ## Product and owner intent
 

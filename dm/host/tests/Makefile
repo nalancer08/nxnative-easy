@@ -673,3 +673,11 @@ coverage:
 	@$(call cov_export,$(B)/cov)
 # loader.c includes the frame step's header (FSTEP_UNIT_OFF, nvn_fstep_target_put)
 $(B)/t_symbols $(B)/t_nro: ../../gfx/nvn/nvn_fstep.h
+
+# Easy retains upstream store ownership independently from its excluded mutable cloud policy.
+run: save-store
+.PHONY: save-store
+save-store: $(B)/t_save_store
+	$(B)/t_save_store
+$(B)/t_save_store: t_save_store.c ../save_store.c ../save_store.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -I.. -o $@ t_save_store.c ../save_store.c

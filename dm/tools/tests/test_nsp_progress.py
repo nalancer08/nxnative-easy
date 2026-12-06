@@ -92,6 +92,7 @@ class Json(unittest.TestCase):
         counts = [(e['done'], e['total'], e['unit']) for e in self.events('progress') if e['step'] == 'applegpu_g18p: compiling']
         self.assertEqual(counts, [(0, 2, 'batches'), (1, 2, 'batches')])
 
+    @mock.patch.object(nsp, 'PRUNE_STALE_CHAINS', True)
     def test_build_shaders_tail_and_regression_failure(self):
         with tempfile.TemporaryDirectory() as tmp:
             t = Path(tmp); sh, logs = t / 'sh', t / 'logs'; logs.mkdir()
