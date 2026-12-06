@@ -4,13 +4,15 @@ using namespace metal;
 // and a guest child address. Metal indirect instances use separate32-bit fields
 // and a resource ID. Read on the GPU: earlier shaders may have written instances.
 kernel void instances(device const uint *src [[buffer(0)]], device uint *dst [[buffer(1)]],
-                      device const ulong2 *map [[buffer(2)]], constant uint2 &n [[buffer(3)]],
+                      device const ulong2 *map [[buffer(2)]], constant uint4 &n [[buffer(3)]],
                       device atomic_uint *error [[buffer(4)]],
                       device uint *sbt_offsets [[buffer(5)]],
                       uint i [[thread_position_in_grid]]) {
     if (i >= n.x) return;
     src += i * 16; dst += i * 18;
-    for (uint j=0;j<12;j++) dst[j]=src[j];
+    // Pre-Apple9 Metal 3 AS only accepts packed column-major 4x3.
+    // Keep conversion on the GPU so earlier queued instance writes remain visible.
+    for (uint j=0;j<12;j++) dst[j]=src[n.z ? (j%3)*4+j/3 : j];
     uint flags=src[13]>>24;
     // Mapping inferred from the exact Vulkan/DXR packed instance ABI, including
     // both 24/8 words; not from a recovered native NVN enum decoder. Metal uses

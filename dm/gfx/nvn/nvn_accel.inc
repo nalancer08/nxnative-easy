@@ -143,14 +143,14 @@ static MTLAccelerationStructureDescriptor *as_descriptor(const nvn_as_build *b, 
             snapshot.buffer=[g_dev newBufferWithLength:count*sizeof(uint32_t) options:MTLResourceStorageModeShared];
             if(!snapshot.buffer)MDIE("[RED] AS SBT snapshot allocation failed");
             res_add(snapshot.buffer);*sbt=snapshot;
-            id<MTLBuffer> params,status; oo=arena_alloc(count*stride,&out); size_t po=arena_alloc(8,&params),so=arena_alloc(16,&status);
+            id<MTLBuffer> params,status; oo=arena_alloc(count*stride,&out); size_t po=arena_alloc(16,&params),so=arena_alloc(16,&status);
             memset((uint8_t *)status.contents+so,0,16);
             [g_commit_blocks addObject:^{
                 const uint32_t *v=(const uint32_t *)((const uint8_t *)status.contents+so);
                 if(v[0]==1)MDIE("[RED] AS instance %u references an unbuilt child address %#llx",v[1],(unsigned long long)((uint64_t)v[2]|(uint64_t)v[3]<<32));
                 if(v[0]==2)MDIE("[RED] AS instance %u has unsupported option bits %#x",v[1],v[2]);
             }];
-            uint32_t n[2]={(uint32_t)count,(uint32_t)keys.count};memcpy((uint8_t *)params.contents+po,n,8);
+            uint32_t n[4]={(uint32_t)count,(uint32_t)keys.count,(uint32_t)mtl3,0};memcpy((uint8_t *)params.contents+po,n,sizeof n);
             id<MTL4ComputeCommandEncoder> e=dispatch_enc();
             as_buf src=as_buf_range(g->instances.address,count*64);
             enc_c_pso(e,as_kernel(1));enc_c_args(e,src.gpu,0);enc_c_args(e,out.gpuAddress+oo,1);enc_c_args(e,map.gpuAddress+mo,2);enc_c_args(e,params.gpuAddress+po,3);enc_c_args(e,status.gpuAddress+so,4);enc_c_args(e,snapshot.buffer.gpuAddress,5);
@@ -160,7 +160,7 @@ static MTLAccelerationStructureDescriptor *as_descriptor(const nvn_as_build *b, 
         if(mtl3) {
             MTLInstanceAccelerationStructureDescriptor *d=[MTLInstanceAccelerationStructureDescriptor descriptor];
             d.usage=usage; d.instanceCount=count; d.instanceDescriptorType=MTLAccelerationStructureInstanceDescriptorTypeIndirect;
-            d.instanceDescriptorStride=stride; d.instanceTransformationMatrixLayout=MTLMatrixLayoutRowMajor;
+            d.instanceDescriptorStride=stride; d.instanceTransformationMatrixLayout=MTLMatrixLayoutColumnMajor;
             if(out) { d.instanceDescriptorBuffer=out; d.instanceDescriptorBufferOffset=oo; }
             return d;
         }
