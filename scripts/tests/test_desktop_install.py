@@ -49,3 +49,41 @@ class DesktopInstall(unittest.TestCase):
             root=Path(temporary);app=self.old_app(root,'another.app');staged=root/'New.app';staged.mkdir()
             with self.assertRaises(ValueError):builder.install_bundle(staged,app)
             self.assertEqual((app/'marker').read_text(),'previous')
+
+    def test_shallow_install_reaches_compiler_and_full_history_stays_checked(self):
+        # Exercise the installer's actual shallow clone, using a tiny local fixture.
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / 'source'
+            source.mkdir()
+            def git(*args):
+                return subprocess.run(['git', '-C', str(source), *args], capture_output=True, text=True, check=True)
+            git('init', '-b', 'main')
+            git('config', 'user.name', 'Install fixture')
+            git('config', 'user.email', 'install@example.invalid')
+            scripts = source / 'scripts'
+            scripts.mkdir()
+            (scripts / 'sync_engine_history.py').write_text('raise SystemExit(7)\n')
+            git('add', '.')
+            git('commit', '-m', 'History verification fixture')
+            clone = root / 'shallow'
+            subprocess.run(['git', 'clone', '--depth', '1', source.as_uri(), str(clone)],
+                           check=True, capture_output=True)
+            real_run = subprocess.run
+            compiler_calls = []
+            class CompilerReached(Exception):
+                pass
+            def run(command, **kwargs):
+                if command[:2] == ['xcrun', 'swiftc']:
+                    compiler_calls.append(command)
+                    raise CompilerReached()
+                return real_run(command, **kwargs)
+            with patch.object(builder, 'REPO', clone), patch.object(builder.subprocess, 'run', side_effect=run):
+                with self.assertRaises(CompilerReached):
+                    builder.build_bundle(root / 'Shallow.app')
+            self.assertEqual(len(compiler_calls), 1)
+            with patch.object(builder, 'REPO', source), patch.object(builder.subprocess, 'run', side_effect=run):
+                with self.assertRaises(subprocess.CalledProcessError) as stopped:
+                    builder.build_bundle(root / 'Full.app')
+            self.assertEqual(stopped.exception.returncode, 7)
+            self.assertEqual(len(compiler_calls), 1)
