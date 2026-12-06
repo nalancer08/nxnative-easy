@@ -4,7 +4,11 @@ Readers opt into Path/open/os/mmap here; the real filesystem is untouched. A pat
 like /game/RomFS.img/Data/archive is a bounded view of that image entry. Ordinary
 paths retain their normal behavior, including writes to generated outputs.
 """
+from __future__ import annotations
+
 import builtins
+from contextlib import contextmanager, ExitStack
+from contextvars import ContextVar
 import errno
 import fnmatch
 import functools
@@ -78,7 +82,7 @@ class Image:
     def children(self, k):
         a, b, _, _, t, _ = self.entry(k)
         if t: raise NotADirectoryError(self.path)
-        return [(_os.fsdecode(self.name(j)), j) for j in range(a, a + b)]
+        return ((_os.fsdecode(self.name(j)), j) for j in range(a, a + b))
 
 
 @functools.lru_cache(maxsize=8)
@@ -91,16 +95,41 @@ def is_image(path):
     except (OSError, TypeError): return False
 
 
+def _identity(st: _os.stat_result): return st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns
+
+
+_scan_descriptors: ContextVar[dict[str, tuple[tuple[int, int, int, int], int]] | None] = ContextVar('_scan_descriptors', default=None)
+
+
+@contextmanager
+def reuse_descriptors(roots):
+    """Keep one backing descriptor per RomFS image for a scan. Each reader still owns a duplicate for pread and bounded mmap."""
+    if not hasattr(_os, 'pread'):
+        yield
+        return
+    with ExitStack() as stack:
+        descriptors = {}
+        for path in dict.fromkeys(map(_os.path.abspath, roots)):
+            if not is_image(path): continue
+            fd = stack.enter_context(builtins.open(path, 'rb')).fileno()
+            descriptors[path] = (_identity(_os.fstat(fd)), fd)
+        token = _scan_descriptors.set(descriptors)
+        try:
+            yield
+        finally:
+            _scan_descriptors.reset(token)
+
+
 def _resolve(path):
     p = _os.path.abspath(_os.fsdecode(path))
-    parts = p.split('/')
+    parts = (p.replace(_os.sep, '/') if _os.sep != '/' else p).split('/')
     for i, part in enumerate(parts):
         if not part.endswith('.img'): continue
-        image = '/'.join(parts[:i + 1])
+        image = _os.sep.join(parts[:i + 1])
         try: st = _os.stat(image)
         except OSError: continue
         if not _stat.S_ISREG(st.st_mode): continue
-        loaded = _image(image, (st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns))
+        loaded = _image(image, _identity(st))
         if loaded is not None: return loaded, '/'.join(parts[i + 1:])
     return None
 
@@ -115,7 +144,12 @@ _fd_ranges = {}
 
 class _File(io.RawIOBase):
     def __init__(self, image, k):
-        self.fd = _os.open(image.path, _os.O_RDONLY)
+        descriptors = _scan_descriptors.get()
+        backing = descriptors.get(image.path) if descriptors is not None else None
+        if hasattr(_os, 'pread') and backing is not None and backing[0] == _identity(image.stat):
+            self.fd = _os.dup(backing[1])
+        else:
+            self.fd = _os.open(image.path, _os.O_RDONLY | getattr(_os, 'O_BINARY', 0))
         self.start, self.length = image.entry(k)[:2]
         self.pos = 0
         _fd_ranges[self.fd] = (self.start, self.length)
@@ -127,9 +161,23 @@ class _File(io.RawIOBase):
         pos = offset + (self.pos if whence == 1 else self.length if whence == 2 else 0)
         if whence not in (0, 1, 2) or pos < 0: raise ValueError('invalid seek')
         self.pos = pos; return pos
+    def _read_at(self, size):
+        if hasattr(_os, 'pread'): return _os.pread(self.fd, size, self.start + self.pos)
+        _os.lseek(self.fd, self.start + self.pos, _os.SEEK_SET)
+        return _os.read(self.fd, size)
+    def read(self, size=-1):
+        self._checkClosed()
+        rem = max(0, self.length - self.pos)
+        n = rem if size is None or size < 0 else min(size, rem)
+        if not n: return b''
+        data = self._read_at(n)
+        self.pos += len(data)
+        return data
     def readinto(self, buffer):
+        self._checkClosed()
         size = min(len(buffer), max(0, self.length - self.pos))
-        data = _os.pread(self.fd, size, self.start + self.pos)
+        if not size: return 0
+        data = self._read_at(size)
         buffer[:len(data)] = data; self.pos += len(data)
         return len(data)
     def close(self):
@@ -240,7 +288,12 @@ class Path(type(_Path())):
         if not _resolve(self): yield from super().glob(pattern, **kwargs); return
         if '/' not in pattern:
             yield from (p for p in self.iterdir() if fnmatch.fnmatchcase(p.name, pattern)); return
+        tail = pattern[3:] if pattern.startswith('**/') and '/' not in pattern[3:] else None
         for directory, dirs, files in walk(self):
+            if tail is not None:
+                for name in dirs + files:
+                    if fnmatch.fnmatchcase(name, tail): yield Path(directory) / name
+                continue
             for name in dirs + files:
                 p = Path(directory) / name; rel = p.relative_to(self).as_posix()
                 if fnmatch.fnmatchcase(rel, pattern) or (pattern.startswith('**/') and fnmatch.fnmatchcase(rel, pattern[3:])): yield p

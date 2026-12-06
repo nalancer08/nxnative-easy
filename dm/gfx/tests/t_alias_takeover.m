@@ -1,9 +1,9 @@
 // The sharing table's takeover (nvn_owner.m, own_alias_take_over_locked; own_alias_publish runs it): when a new shared texture takes over storage, an entry a live texture object still resolves to stays, and one nothing resolves to any more goes once
-// no lookup has found it for ALIAS_IDLE submissions. Whether a live object resolves to it is one lookup in g_by_serial_held, which every writer of g_by_serial keeps (serial_put,
+// no lookup has found it for ALIAS_IDLE frames (or ALIAS_IDLE_SUBS submissions). Whether a live object resolves to it is one lookup in g_by_serial_held, which every writer of g_by_serial keeps (serial_put,
 // serial_del, tex_put and the upgrade's in-place replacement): two serials naming one object count twice and the object stays held until both go. Last, a takeover past 1,000
 // held entries with 20,000 serials in the table, which walked the serial table for each entry before (it prints the time).
 // The candidates come from the owner's index by pool and 64 KB cell, which its writers keep (own_alias_put_locked, own_alias_del_locked, the takeover, a pool drop): an entry that starts in an earlier cell is found, one in the same
-// cell that ends before the new texture is not, one that spans several of the new texture's cells goes once, another pool's entries are not met, and a removal or a pool drop
+// cell that ends before the new texture is not, one that spans several of the new texture's cells goes once and, spared, is looked at once, another pool's entries are not met, and a removal or a pool drop
 // leaves no cell behind. Last, a takeover with 100,000 entries in the table, which walked the table's whole capacity before (it prints the time).
 #include "../nvn/nvn_mtl.m"
 void *front_metal_layer(void) { return NULL; }
@@ -41,9 +41,12 @@ int main(void) { @autoreleasepool {
     CHECK(tb && tb != ta && shared(ta) && shared(tb), "another description over the storage leaves the texture a live object resolves to");
     mtl_tex_release(&a);
     CHECK(!held(ta) && shared(ta), "the finalized object's texture is no longer held, and stays shared until its storage is taken");
-    for (int i = 0; i <= ALIAS_IDLE; i++) next_submission();
+    for (int i = 0; i < 25; i++) next_submission();
+    { alias_key kc = akey(NULL, 0, NVN_FORMAT_RG16F, 64); pthread_mutex_lock(&g_smu); uint32_t early = own_alias_take_over_locked(&kc); pthread_mutex_unlock(&g_smu);
+      CHECK(early == 0 && shared(ta), "25 submissions in one frame still spare a recently used entry"); }
+    atomic_fetch_add(&g_cur_frame, ALIAS_IDLE); next_submission();
     id<MTLTexture> tc = tex_mtl(&c);
-    CHECK(tc && !shared(ta), "a texture nothing resolves to goes when another description takes its storage");
+    CHECK(tc && !shared(ta), "a texture nothing resolves to goes when another description takes its storage past ALIAS_IDLE frames");
     CHECK(shared(tb) && shared(tc), "the live objects' textures stay");
 
     // Two serials naming one object: held until both go
@@ -108,6 +111,12 @@ int main(void) { @autoreleasepool {
         own_alias_take_over_locked(&big3);
         CHECK(!has(&big2) && ast().taken - t2 == n2 - ast().n && n2 - ast().n == 1u + (has(&after) ? 0 : !over), "an entry that spans several of the new texture's cells is taken once");
         seen_put(&big3, obj());
+        {   // a spared entry (looked up in this submission) that spans every cell of the new texture is looked at once, not once per cell
+            alias_key big4 = akey(P, 0, NVN_FORMAT_RGBA16F, 512); uint64_t l0 = ast().looks; int64_t cells = ((ksize(&big4) < ksize(&big3) ? ksize(&big4) : ksize(&big3)) - 1) >> ALIAS_CELL;
+            own_alias_take_over_locked(&big4);
+            CHECK(cells >= 4 && has(&big3), "the entry looked up lately stays");
+            CHECK(ast().looks - l0 == 1u + (has(&after) && after.off < ksize(&big4)), "and is looked at once, though it lies in every cell of the new texture");
+        }
         pthread_mutex_unlock(&g_smu);
         mtl_alias_drop_pool(P);
         pthread_mutex_lock(&g_smu);

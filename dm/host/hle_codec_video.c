@@ -2,9 +2,10 @@
 // does not serve: nn::codec::video::Initialize crashed in it (Donkey Kong Bananza, sdk+0x2de99c, after its first punch, when the guide movie starts). The SDK's protocol, read from
 // its implementation (sdk 20.5.19 Ounce):
 //   - the client makes one image pool per output picture (MakeDecodeImagePreference → CalculateDecoderImagePoolBuffer → InitializeDecoderImagePool) and registers each with the
-//     decoder under an index (RegisterVp9DecoderBuffer). Registering puts the index in the decoder's queue of acquirable buffers (8 deep), with a sync handle already signalled.
-//   - Acquire takes the oldest index and its sync handle (description 3604 when the queue is empty); ReleaseVp9DecoderOutputBuffer gives the buffer to the decoder to fill and puts
-//     it back in the queue at once, with a new sync handle that signals when the decoder has written a picture into it. The client polls nn::gs::TryWaitNativeSync on that handle,
+//     decoder under an index (RegisterVp9DecoderBuffer). Registering gives the buffer to the decoder to fill and puts the index in the decoder's queue of acquirable buffers
+//     (8 deep), with a sync handle that signals when the decoder has written a picture into it.
+//   - Acquire takes the oldest index and its sync handle (description 3604 when the queue is empty); ReleaseVp9DecoderOutputBuffer gives the buffer back to the decoder to fill
+//     and puts it back in the queue at once, with a new sync handle that signals when the next picture is written into it. The client polls nn::gs::TryWaitNativeSync on that handle,
 //     then reads the picture's properties (description 3604 until it is filled) and the picture (ReadDecoderOutputImageRgba / Nv12, the CPU route; Bananza's player takes that one)
 //   - SubmitVp9DecoderInputBuffer takes one packet with its time and an end-of-stream flag; description 3603 when the decoder cannot take more (the client retries after the
 //     submission-ready event).
@@ -26,6 +27,7 @@
 #include "hle_movie_yuv.h"
 #include "hle_movie_avc.h"   // H.264 on VideoToolbox
 #include "hle_movie_av1.h"   // AV1 on VideoToolbox
+#include "hle_movie_vt.h"
 
 #define CV_MAGIC 0x56436d44u        // 'DmCV'
 #define CV_SYNC 0x53436d44u         // 'DmCS': a sync handle the host made (dec id, index, generation)
@@ -49,9 +51,10 @@ typedef struct {
     uint32_t magic, id; pthread_mutex_t mu; vpx_codec_ctx_t vpx; int vpx_ok; void *event; uint64_t submits, pictures;
     int codec; uint16_t w, h; mavc *avc; uint8_t *csd; size_t csd_n;   // H.264: VideoToolbox and the parameter sets Initialize gave
     mav1 *av1;   // AV1: VideoToolbox, or dav1d where the chip has no AV1 decoder (hle_movie_av1.c)
+    movie_vt_control vt;
     struct { cv_pool *pool; uint32_t pidx; int reg, filled; uint32_t gen, filled_gen; uint16_t w, h; int64_t ts; uint8_t eos; } buf[CV_BUFS];
     uint32_t fifo[8], fhead, fcount;          // acquirable indices
-    uint32_t pend[CV_BUFS], phead, pcount;    // released, waiting for a picture
+    uint32_t pend[CV_BUFS], phead, pcount;    // registered or released, waiting for a picture
     vpx_image_t *held[CV_HOLD]; int64_t held_ts[CV_HOLD]; uint8_t held_eos[CV_HOLD]; int nheld;
     int eos_pending;
     // The decoder's thread (cv_worker). The codec state above (vpx, avc, av1) is its own from Initialize to Finalize: it decodes outside mu
@@ -278,14 +281,15 @@ HLE_FORCE("_ZN2nn5codec26ReadDecoderOutputImageNv12EPKNS0_25VideoDecoderImagePoo
 // VP8 and VP9 through libvpx, H.264 through VideoToolbox and AV1 through VideoToolbox or dav1d (hle_movie_avc.c, hle_movie_av1.c, whose NV12 pictures are copied into the pool as I420)
 static void cv_open(cv_dec *d) {   // (re)creates the codec state: a new stream starts at the next key frame
     if (d->codec == CV_AV1) {
-        if (!d->av1) d->av1 = mav1_new(); else mav1_reset(d->av1);
+        if (!d->av1) d->av1 = mav1_new(&d->vt); else mav1_reset(d->av1);
         d->vpx_ok = 1;
         return;
     }
-    if (d->codec == CV_H264) { if (!d->avc) d->avc = mavc_new(); else mavc_drop(d->avc); if (d->csd_n) mavc_param_sets(d->avc, d->csd, d->csd_n); d->vpx_ok = 1; return; }
+    if (d->codec == CV_H264) { if (!d->avc) d->avc = mavc_new(&d->vt); else mavc_drop(d->avc); if (d->csd_n) mavc_param_sets(d->avc, d->csd, d->csd_n); d->vpx_ok = 1; return; }
     if (d->vpx_ok) vpx_codec_destroy(&d->vpx);
-    vpx_codec_dec_cfg_t cfg = {.threads = 2, .w = d->w, .h = d->h};
-    d->vpx_ok = vpx_codec_dec_init(&d->vpx, d->codec == CV_VP8 ? vpx_codec_vp8_dx() : vpx_codec_vp9_dx(), &cfg, 0) == VPX_CODEC_OK;
+    // Made as hle_movie.c makes its own (md_vpx_open). With 2 threads and no row threading, Mario Tennis Fever's 2560x1440 60 fps opening decoded too slowly for its player,
+    // which stopped the sound for 60-80 ms at a time whenever the picture fell behind
+    d->vpx_ok = md_vpx_open(&d->vpx, d->codec == CV_VP9, d->w, d->h) == VPX_CODEC_OK;
     if (!d->vpx_ok) LOG("[RED] nn::codec %s decoder: libvpx init failed", k_cv_name[d->codec]);
 }
 static void *cv_worker(void *arg);
@@ -310,6 +314,7 @@ static Result cv_dec_init(void *t, int codec, uint16_t w, uint16_t h, uint32_t i
 static Result cv_dec_fin(void *t) {
     cv_dec *d = cv_of(t); if (!d) return 0;
     dm_host_mutex_lock(&g_cv_mu); g_cv[d->id - 1] = NULL; dm_host_mutex_lock(&d->mu); d->quit = 1; pthread_cond_signal(&d->work); pthread_mutex_unlock(&d->mu); pthread_mutex_unlock(&g_cv_mu);   // no sync handle lookup is still inside
+    movie_vt_cancel(&d->vt);
     dm_host_thread_join(d->th, NULL);   // a packet it decodes ends first (a codec cannot be stopped inside one); its pictures are dropped
     dm_movie_stopped(d);
     cv_stat_sum(d);
@@ -327,19 +332,24 @@ static Result cv_dec_fin(void *t) {
     pthread_cond_destroy(&d->work); pthread_mutex_destroy(&d->mu); free(d); *(cv_dec **)t = NULL;
     return 0;
 }
-static Result cv_dec_reg(void *t, uint32_t i, void *pool, uint32_t pidx) {
-    cv_dec *d = cv_of(t); if (!d || i >= CV_BUFS) { LOG("[RED] nn::codec::Register…DecoderBuffer index %u", i); return CV_R(2004); }
-    dm_host_mutex_lock(&d->mu);
-    d->buf[i].pool = pool_of(pool); d->buf[i].pidx = pidx; d->buf[i].reg = 1; d->buf[i].filled = 0; d->buf[i].gen = 0; d->buf[i].filled_gen = 0;
-    if (d->fcount < 8) { d->fifo[(d->fhead + d->fcount) % 8] = i; d->fcount++; } else LOG("[RED] nn::codec: acquirable queue full at register %u", i);
-    pthread_mutex_unlock(&d->mu);
-    return 0;
-}
 static void cv_drop_index(uint32_t *q, uint32_t *head, uint32_t *count, uint32_t cap, uint32_t i) {   // removes i from a ring of indices, keeping the others' order
     uint32_t n = 0, tmp[CV_BUFS];
     for (uint32_t k = 0; k < *count; k++) { uint32_t v = q[(*head + k) % cap]; if (v != i) tmp[n++] = v; }
     for (uint32_t k = 0; k < n; k++) q[k] = tmp[k];
     *head = 0; *count = n;
+}
+static Result cv_dec_reg(void *t, uint32_t i, void *pool, uint32_t pidx) {
+    cv_dec *d = cv_of(t); if (!d || i >= CV_BUFS) { LOG("[RED] nn::codec::Register…DecoderBuffer index %u", i); return CV_R(2004); }
+    dm_host_mutex_lock(&d->mu);
+    d->buf[i].pool = pool_of(pool); d->buf[i].pidx = pidx; d->buf[i].reg = 1; d->buf[i].filled = 0; d->buf[i].gen++;
+    cv_drop_index(d->pend, &d->phead, &d->pcount, CV_BUFS, i);
+    if (d->pcount < CV_BUFS) { d->pend[(d->phead + d->pcount) % CV_BUFS] = i; d->pcount++; }
+    cv_drop_index(d->fifo, &d->fhead, &d->fcount, 8, i);
+    if (d->fcount < 8) { d->fifo[(d->fhead + d->fcount) % 8] = i; d->fcount++; } else LOG("[RED] nn::codec: acquirable queue full at register %u", i);
+    int before = cv_pending(d);
+    fill(d, 0); ready(d, before, 0);
+    pthread_mutex_unlock(&d->mu);
+    return 0;
 }
 static Result cv_dec_unreg(void *t, uint32_t i) {   // the buffer leaves the decoder: no longer acquirable, filled or waited for
     cv_dec *d = cv_of(t); if (!d || i >= CV_BUFS) return CV_R(2004);
@@ -360,6 +370,7 @@ static Result cv_dec_reset(void *t, int stop) {
     for (int i = 0; i < d->nheld; i++) vpx_img_free(d->held[i]);
     d->nheld = 0; d->eos_pending = 0;
     d->epoch++; d->reopen = 1;
+    movie_vt_cancel(&d->vt);
     cv_stat_sum(d);
     pthread_cond_signal(&d->work);   // it may have waited for room
     if (d->event) hle_signal_system_event(d->event);
@@ -376,22 +387,14 @@ static Result cv_dec_start(void *t) {
     return 0;
 }
 static Result cv_dec_event(void **out, void *t) { cv_dec *d = cv_of(t); *out = d ? d->event : NULL; return d ? 0 : CV_R(2004); }
-static vpx_image_t *nv12_to_i420(const uint8_t *nv12, unsigned w, unsigned h) {   // VideoToolbox's NV12 as the I420 the pool keeps
-    vpx_image_t *c = vpx_img_alloc(NULL, VPX_IMG_FMT_I420, w, h, 1); if (!c) return NULL;
-    for (unsigned y = 0; y < h; y++) memcpy(c->planes[0] + (size_t)y * c->stride[0], nv12 + (size_t)y * w, w);
-    const uint8_t *uv = nv12 + (size_t)w * h;
-    for (unsigned y = 0; y < (h + 1) / 2; y++) for (unsigned x = 0; x < (w + 1) / 2; x++) {
-        c->planes[1][(size_t)y * c->stride[1] + x] = uv[(size_t)y * w + 2 * x];
-        c->planes[2][(size_t)y * c->stride[2] + x] = uv[(size_t)y * w + 2 * x + 1]; }
-    return c;
-}
-static vpx_image_t *av1_to_i420(const mav1_picture *p) {   // the decoder's NV12, rows at its strides, as the I420 the pool keeps
-    vpx_image_t *c = vpx_img_alloc(NULL, VPX_IMG_FMT_I420, (unsigned)p->w, (unsigned)p->h, 1); if (!c) return NULL;
-    c->cs = p->matrix == 2 ? VPX_CS_BT_709 : p->matrix == 5 ? VPX_CS_BT_2020 : VPX_CS_BT_601; c->range = p->full_range ? VPX_CR_FULL_RANGE : VPX_CR_STUDIO_RANGE;
-    for (int y = 0; y < p->h; y++) memcpy(c->planes[0] + (size_t)y * c->stride[0], p->y + (size_t)y * p->ystride, (size_t)p->w);
-    for (int y = 0; y < (p->h + 1) / 2; y++) {
-        const uint8_t *uv = p->uv + (size_t)y * p->uvstride; uint8_t *u = c->planes[1] + (size_t)y * c->stride[1], *v = c->planes[2] + (size_t)y * c->stride[2];
-        for (int x = 0; x < (p->w + 1) / 2; x++) { u[x] = uv[2 * x]; v[x] = uv[2 * x + 1]; }
+static vpx_image_t *nv12_to_i420(const uint8_t *py, const uint8_t *puv, size_t ystride, size_t uvstride, int w, int h, int matrix, int full_range) {   // NV12 planes at their strides as the I420 the pool keeps
+    if (w <= 0 || h <= 0) return NULL;
+    vpx_image_t *c = vpx_img_alloc(NULL, VPX_IMG_FMT_I420, (unsigned)w, (unsigned)h, 1); if (!c) return NULL;
+    c->cs = matrix == 2 ? VPX_CS_BT_709 : matrix == 5 ? VPX_CS_BT_2020 : VPX_CS_BT_601; c->range = full_range ? VPX_CR_FULL_RANGE : VPX_CR_STUDIO_RANGE;
+    for (int y = 0; y < h; y++) memcpy(c->planes[0] + (size_t)y * c->stride[0], py + (size_t)y * ystride, (size_t)w);
+    for (int y = 0; y < (h + 1) / 2; y++) {
+        const uint8_t *uv = puv + (size_t)y * uvstride; uint8_t *u = c->planes[1] + (size_t)y * c->stride[1], *v = c->planes[2] + (size_t)y * c->stride[2];
+        for (int x = 0; x < (w + 1) / 2; x++) { u[x] = uv[2 * x]; v[x] = uv[2 * x + 1]; }
     }
     return c;
 }
@@ -430,17 +433,17 @@ static void cv_decode(cv_dec *d, const uint8_t *data, uint64_t size, int64_t ts,
             if (n++ < 4) LOG("[RED] nn::codec H.264: VideoToolbox could not decode a packet (%llu bytes: %02x %02x %02x %02x %02x %02x %02x %02x)", (unsigned long long)size,
                              b[0], size > 1 ? b[1] : 0, size > 2 ? b[2] : 0, size > 3 ? b[3] : 0, size > 4 ? b[4] : 0, size > 5 ? b[5] : 0, size > 6 ? b[6] : 0, size > 7 ? b[7] : 0);
         }
-        uint8_t *nv12 = malloc((size_t)d->w * d->h * 3 / 2); int64_t pts = 0;
-        while (nv12 && !o->stop && mavc_take(d->avc, eos, nv12, d->w, d->h, &pts) == 1) cv_put(o, nv12_to_i420(nv12, d->w, d->h), pts * 1000);
-        free(nv12);
+        mavc_picture pic;
+        while (!o->stop && mavc_take_picture(d->avc, eos, &pic) == 1)
+            cv_put(o, nv12_to_i420(pic.y, pic.uv, pic.ystride, pic.uvstride, pic.w, pic.h, pic.matrix, 0), pic.pts_us * 1000);
     } else if (d->codec == CV_AV1) {
         // dav1d decodes several frames at once, so a picture comes out some packets after its own went in. With a packet waiting behind this one that is what makes the decoder
         // fast, and it goes on to that packet. With none (a client that sends a packet and waits for its picture, or one the decoder is ahead of) the pictures still inside are
         // asked for, each waited for, as at the end of the stream; begun, that goes to its end whatever arrives meanwhile (mav1_next)
         mav1_picture pic;
         int r = size ? mav1_decode(d->av1, data, (size_t)size, ts, &pic) : 0;
-        while (r == 1 && !o->stop) { cv_put(o, av1_to_i420(&pic), pic.ts); r = mav1_next(d->av1, 0, &pic); }
-        if (!o->stop && (eos || cv_idle(d))) while (mav1_next(d->av1, 1, &pic) == 1) if (!o->stop) cv_put(o, av1_to_i420(&pic), pic.ts);
+        while (r == 1 && !o->stop) { cv_put(o, nv12_to_i420(pic.y, pic.uv, pic.ystride, pic.uvstride, pic.w, pic.h, pic.matrix, pic.full_range), pic.ts); r = mav1_next(d->av1, 0, &pic); }
+        if (!o->stop && (eos || cv_idle(d))) while (mav1_next(d->av1, 1, &pic) == 1) if (!o->stop) cv_put(o, nv12_to_i420(pic.y, pic.uv, pic.ystride, pic.uvstride, pic.w, pic.h, pic.matrix, pic.full_range), pic.ts);
     } else if (size && d->vpx_ok) {
         if (vpx_codec_decode(&d->vpx, data, (unsigned)size, NULL, 0) != VPX_CODEC_OK) { static int n; if (n++ < 4) LOG("[RED] nn::codec %s: %s (%s)", k_cv_name[d->codec], vpx_codec_error(&d->vpx), vpx_codec_error_detail(&d->vpx) ? vpx_codec_error_detail(&d->vpx) : ""); }
         vpx_codec_iter_t it = NULL; const vpx_image_t *im;
@@ -461,6 +464,7 @@ static void *cv_worker(void *arg) {
         typeof(d->q[0]) p = d->q[d->qhead]; d->qhead = (d->qhead + 1) % CV_HOLD; d->qcount--;
         cv_out o = {.d = d, .epoch = d->epoch};
         int reopen = d->reopen; d->reopen = 0; d->busy = 1;
+        if (reopen) movie_vt_continue(&d->vt);
         pthread_mutex_unlock(&d->mu);
         if (reopen) cv_open(d);
         uint64_t t0 = now_ns();
@@ -517,6 +521,7 @@ static void cv_dec_rel(void *t, uint32_t i, cv_sync sync) {
     (void)sync; cv_dec *d = cv_of(t); if (!d || i >= CV_BUFS || !d->buf[i].reg) { LOG("[RED] nn::codec::Release…DecoderOutputBuffer index %u", i); return; }
     dm_host_mutex_lock(&d->mu);
     d->buf[i].gen++; d->buf[i].filled = 0;
+    cv_drop_index(d->pend, &d->phead, &d->pcount, CV_BUFS, i);   // an unfilled buffer may still sit in pend[]
     if (d->pcount < CV_BUFS) { d->pend[(d->phead + d->pcount) % CV_BUFS] = i; d->pcount++; }
     if (d->fcount < 8) { d->fifo[(d->fhead + d->fcount) % 8] = i; d->fcount++; } else LOG("[RED] nn::codec: acquirable queue full at release %u", i);
     int before = cv_pending(d);
@@ -655,10 +660,9 @@ HLE_FORCE("_ZN2nn5codec3sdk34MakeDecodeImagePreferenceForCompatEttNS0_24VideoDec
           cv_pref, h_cv_pref19, uint64_t w, uint64_t h, uint32_t fmt, uint32_t mode) {
     return (cv_pref){(uint16_t)w, (uint16_t)h, fmt, mode, CV_MAGIC, {0, 0}};
 }
-// The host's sync handles signal when their buffer holds the picture of that release; a handle the host did not make (another nn::gs user) reads as signalled
+// The host's sync handles signal when their buffer holds the picture of that registration or release; a handle the host did not make (another nn::gs user) reads as signalled
 static bool sync_reached(const cv_sync *s) {
     if (s->magic != CV_SYNC) { static int once; if (!once++ && (s->magic || s->dec)) LOG("[RED] nn::codec: a sync handle the host did not make (%#x): signalled", s->magic); return true; }
-    if (!s->gen) return true;
     dm_host_mutex_lock(&g_cv_mu);   // held until the decoder's lock is: FinalizeVp9Decoder cannot free it in between
     cv_dec *d = s->dec && s->dec <= 16 ? g_cv[s->dec - 1] : NULL;
     bool r = true;

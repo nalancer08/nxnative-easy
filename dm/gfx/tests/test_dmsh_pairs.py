@@ -85,6 +85,10 @@ class Pairing(unittest.TestCase):
 
     def test_split_fallback_union_and_defaults(self):
         self.assertEqual(self.ns['PAIRS'], {'v': {'f0', 'f1', 'f6'}})
+        # Padding readers must still include # cover rows even though pso_offline/pso_prebuild skip them.
+        self.g.table('shader_pairs.tsv').write_text('# kind: evidence\nv\tf0\n# cover: single-stage padding pairs\nv\tf6\n')
+        self.assertEqual(self.ns['load_pairs'](self.g, self.package), {'v': {'f0', 'f1', 'f6'}})
+        self.assertEqual(pso_offline.read_pairs(self.g.table('shader_pairs.tsv').read_bytes()), [('v', 'f0')])
         src, pad = self.ns['vs_pad']('v', VS)
         self.assertEqual(pad, [1, 6])
         for loc in pad:
@@ -129,19 +133,32 @@ class Pairing(unittest.TestCase):
         self.assertNotEqual(recorded, before)
         manifest.write_text('G\t1111111111111111\t2222222222222222\nS\tv_b\t0\nR\t00ff\n')   # order and other rows do not count
         self.assertEqual(dmsh_chain.inputs(self.g), recorded)
+        import gzip
+        gz = self.g.table('pso_manifest.tsv.gz')
+        gz.write_bytes(gzip.compress(manifest.read_bytes(), compresslevel=6, mtime=0))
+        manifest.unlink()
+        self.assertEqual(dmsh_chain.mesh_pairs(self.g), {('1111111111111111', '2222222222222222'), ('3333333333333333', '2222222222222222')})
+        self.assertEqual(dmsh_chain.inputs(self.g), recorded)   # compressed manifest produces identical profile input digest
+
+    def test_mesh_pairs_from_the_split_geometry_pairs(self):   # every vertex / geometry pair of a variation (geo_pairs.tsv): the profile's, else the split's copy beside the package
+        split_copy = self.package.parent / 'geo_pairs.tsv'
+        split_copy.write_text('# kind: evidence  split\n4444444444444444\t2222222222222222\n')
+        self.assertEqual(dmsh_chain.mesh_pairs(self.g), set())   # no package named: the profile only
+        self.assertEqual(dmsh_chain.mesh_pairs(self.g, str(self.package)), {('4444444444444444', '2222222222222222')})
+        before = dmsh_chain.inputs(self.g)
+        self.g.table('geo_pairs.tsv').write_text('5555555555555555\t2222222222222222\n')
+        self.assertEqual(dmsh_chain.mesh_pairs(self.g, str(self.package)), {('5555555555555555', '2222222222222222')})   # the profile's table wins
+        self.assertNotEqual(dmsh_chain.inputs(self.g), before)
 
     def test_vertex_cache_depends_on_extra_pairs_and_pixel_code(self):
         self.ns.update(FACTS={}, MAP_ROWS={}, MAP_CONFLICT_ROWS={}, TOOL_FP=b'tools', CODE_FP='code',
-                       PROFILE_ROWS=b'', DUAL_WANT=set(), shader_rule_source=lambda name: b'')
+                       PROFILE_ROWS=b'', shader_rule_source=lambda name: b'')
         key = self.ns['shader_key']
         v1 = key('v', 'pkg.bin', b'vertex')
         self.ns['PAIRS']['v'].remove('f6')
         self.assertNotEqual(v1, key('v', 'pkg.bin', b'vertex'))
         f1, f2 = key('f1', 'pkg.bin', b'pixel'), key('f1', 'pkg.bin', b'changed pixel')
         self.assertNotEqual(self.ns['pair_keyed'](v1, [f1]), self.ns['pair_keyed'](v1, [f2]))
-        self.ns['DUAL_WANT'].add('f1')
-        dual = key('f1', 'pkg.bin', b'pixel')
-        self.assertNotEqual(self.ns['pair_keyed'](v1, [f1]), self.ns['pair_keyed'](v1, [dual]))
 
     @unittest.skipUnless(shutil.which('xcrun'), 'needs the Metal compiler')
     def test_metal_archive_with_padded_regular_and_pulling_entries(self):
@@ -175,14 +192,70 @@ class Pairing(unittest.TestCase):
 
 
 class VariationPairs(unittest.TestCase):
-    def test_mesh_pairs_with_its_pixel_shader(self):   # NVN2: Ocarina of Time's foliage variations hold a mesh and a pixel shader, no vertex shader
+    def test_mesh_pairs_with_its_pixel_shader(self):   # NVN2: Ocarina of Time's foliage variations hold a mesh (with or without task / pixel) shader, no vertex shader
         import shader_split as split
         sh = lambda tag: (bytes([tag]) * 0x40, bytes([tag]) * 0x40)
         found = [('a.bfsha#BNSH@0x10#var0', 'vs', *sh(1)), ('a.bfsha#BNSH@0x10#var0', 'ps', *sh(2)),
                  ('a.bfsha#BNSH@0x10#var1', 'ms', *sh(3)), ('a.bfsha#BNSH@0x10#var1', 'ps', *sh(4)),
-                 ('a.bfsha#BNSH@0x10#var2', 'ms', *sh(5))]   # no pixel shader: no pair
+                 ('a.bfsha#BNSH@0x10#var2', 'ms', *sh(5)),   # depth-only mesh: no 2-col pair, emits depth-only mesh triple
+                 ('a.bfsha#BNSH@0x10#var3', 'ts', *sh(6)), ('a.bfsha#BNSH@0x10#var3', 'ms', *sh(7)), ('a.bfsha#BNSH@0x10#var3', 'ps', *sh(8))]
         k = lambda tag: split.skey(*sh(tag))
-        self.assertEqual(split.var_pairs(found), {(k(1), k(2)), (k(3), k(4))})
+        self.assertEqual(split.var_pairs(found), {
+            (k(1), k(2)), (k(3), k(4)), (k(7), k(8)),
+            ('-', k(3), k(4), 'mesh'), ('-', k(5), '-', 'mesh'), (k(6), k(7), k(8), 'mesh'),
+        })
+
+    def test_geometry_pairs(self):   # a variation with a vertex and a geometry shader: (vertex, geometry, 'geo'), for geo_pairs.tsv and its mesh library
+        import shader_split as split
+        sh = lambda tag: (bytes([tag]) * 0x40, bytes([tag]) * 0x40)
+        found = [('a.bfsha#BNSH@0x10#var28', 'vs', *sh(1)), ('a.bfsha#BNSH@0x10#var28', 'gs', *sh(2)), ('a.bfsha#BNSH@0x10#var28', 'ps', *sh(3)),
+                 ('a.bfsha#BNSH@0x10#var29', 'gs', *sh(4))]   # no vertex shader: no pair
+        k = lambda tag: split.skey(*sh(tag))
+        self.assertEqual(split.var_pairs(found), {(k(1), k(3)), (k(1), k(2), 'geo')})
+
+    def test_single_stage_bnsh_cover(self):
+        import struct
+        import shader_split as split
+
+        def nvn1(tag, reads=()):
+            ctl = bytes([tag]) * 0x40
+            sph = bytearray(0x80)
+            for loc in reads:
+                off = 0x18 + (loc // 4) * 4
+                word = struct.unpack_from('<I', sph, off)[0]
+                word |= 0xff << ((loc % 4) * 8)
+                struct.pack_into('<I', sph, off, word)
+            return ctl, bytes(0x30) + bytes(sph)
+
+        # Single-stage BNSH programs (Bayonetta 2, Bayonetta, Hades II): unpaired VS + unpaired PS get a greedy cover.
+        vs1, vs2 = nvn1(1), nvn1(2)
+        ps1, ps2 = nvn1(3, (0, 9)), nvn1(4, (0, 10))
+        found = [('/shader.dat/a.vso#BNSH@0x0#var0', 'vs', *vs1), ('/shader.dat/b.vso#BNSH@0x0#var0', 'vs', *vs2),
+                 ('/shader.dat/c.pso#BNSH@0x0#var0', 'ps', *ps1), ('/shader.dat/d.pso#BNSH@0x0#var0', 'ps', *ps2)]
+        keys = split.uniq_keys(found)
+        kv1, kv2, kp1, kp2 = (split.skey(*s) for s in (vs1, vs2, ps1, ps2))
+        self.assertEqual(split.var_pairs(found), set())
+        pairs, cover = split.separable_pairs(keys, split.var_pairs(found))
+        self.assertEqual(set(cover), {kp1, kp2})
+        self.assertEqual(pairs, {(kv1, kp1), (kv1, kp2), (kv2, kp1), (kv2, kp2)})
+
+        # Multi-stage BNSH with a depth-only VS variation: no unpaired BNSH PS, so depth-only VS stays unpadded.
+        multi = [('/m.bfsha#BNSH@0x0#var0', 'vs', *vs1), ('/m.bfsha#BNSH@0x0#var0', 'ps', *ps1),
+                 ('/m.bfsha#BNSH@0x0#var1', 'vs', *vs2)]
+        mkeys = split.uniq_keys(multi)
+        mpairs = split.var_pairs(multi)
+        self.assertEqual(split.separable_pairs(mkeys, mpairs), (set(), []))
+        self.assertEqual(split.separable_pairs(mkeys), (set(), []))
+
+        # Mixed: paired multi-stage BNSH stays excluded; only unpaired BNSH VS gets a cover of unpaired BNSH PS.
+        mixed = multi + [('/solo.pso#BNSH@0x0#var0', 'ps', *ps2)]
+        xkeys = split.uniq_keys(mixed)
+        xpairs = split.var_pairs(mixed)
+        self.assertEqual(split.separable_pairs(xkeys, xpairs), ({(kv2, kp2)}, [kp2]))
+        # Duplicate-key case: paired set still excludes keys whose chosen representative label differs.
+        dup_keys = {kv1: ('/other.bfsha#BNSH@0x0#var9', 'vs', *vs1), kp1: ('/other.bfsha#BNSH@0x0#var8', 'ps', *ps1),
+                    kv2: ('/m.bfsha#BNSH@0x0#var1', 'vs', *vs2)}
+        self.assertEqual(split.separable_pairs(dup_keys, {(kv1, kp1)}), (set(), []))
 
 
 if __name__ == '__main__': unittest.main()

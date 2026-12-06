@@ -1,109 +1,356 @@
 // Mac app launcher: the settings window shown before the game starts, in the launcher's own process (launcher.c calls dm_mac_launcher before it starts the host). Its settings come from the
-// app's Resources/dm/launcher.json (dm/games/settings.py with SETTINGS_PLATFORM=mac); the model and the rows are the iOS launcher's (dm/ios/Sources/LauncherSettings.swift, LauncherRow.swift),
-// and so is the store: launcher.<VAR> in the app's preferences, which launcher.c reads when the window is not shown (docs/frontends.md, Saved choices). Basic settings (level basic) come
-// first, the others under Advanced settings, each in the list's sections. Play puts the settings into this process's environment, which the host inherits; Quit and closing the window end the
-// app without the game. "Show this window at launch" off: no window unless Option is held at launch, and launcher.c applies the saved choices. The window never takes focus by itself: an app
-// opened in the background (open -g) keeps its window behind until the player switches to it
+// app's Resources/dm/launcher.json (dm/games/settings.py with SETTINGS_PLATFORM=mac); the model and Switch-style card/row components are shared with the iOS launcher
+// (dm/ios/Sources/LauncherSettings.swift, LauncherRow.swift), and so is the store: launcher.<VAR> in the app's preferences, which LauncherModel reads on both windowed and no-window launches
+// (docs/frontends.md, Saved choices). Basic settings (level basic), Cloud saves and Prewarm sit on the main page under a Switch-style game header, and infrequent settings sit in a secondary
+// Advanced settings navigation page. Play puts the settings into this process's environment, which the host inherits; closing the window or ⌘Q ends the app without the game. "Show this window
+// at launch" off: no window unless Option is held at launch, and LauncherModel applies the saved choices and launcher.json defaults without saving. The window never takes focus by itself:
+// an app opened in the background (open -g) keeps its window behind until the player switches to it.
 import AppKit
+import AVFAudio
+import CoreAudio
 import QuartzCore
 import SwiftUI
 
 private func info(_ key: String) -> String? { Bundle.main.object(forInfoDictionaryKey: key) as? String }
 
+/// Thin Mac shell around the shared Switch-style components in dm/ios/Sources/LauncherRow.swift.
 struct LauncherView: View {
     @ObservedObject var m: LauncherModel
     @ObservedObject var cloud: CloudSaveModel
+    var bar: CGFloat = 52   // the title bar's height (52 pt with the unified iconOnly toolbar)
     let done: (Bool) -> Void
-    let fit: (CGFloat) -> Void
+    let fit: (CGFloat) -> Void   // the main page's height (below the title bar): the window takes max(height + bar, minHeight) capped to its display
     @AppStorage("window.show") private var show = true
-    @AppStorage("window.advanced") private var advanced = false
-    private var quickPlay: Bool { ProcessInfo.processInfo.environment["NXE_QUICK_PLAY"] == "1" && !NSEvent.modifierFlags.contains(.option) }
-    private func continueAutomatically() { if quickPlay && cloud.canQuickPlay { cloud.start { done(true) } } }
+    @State private var inAdvanced: Bool
+    private var checking: Bool { !cloud.ready || cloud.busy || cloud.blocked }
+    @State private var mainHeight: CGFloat = 0
+    @State private var mainPosition = ScrollPosition(edge: .top)
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 64, height: 64).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(info("CFBundleName") ?? "Game").font(.title2.weight(.semibold))
-                    Text("Version \(info("CFBundleShortVersionString") ?? "1.0")").foregroundStyle(.secondary)
-                }
-                Spacer()
-            }
-            .padding([.horizontal, .top], 20)
-            Form {
-                Section { CloudSavePanel(model: cloud) }
-                settingSections(basic: true)
-                Section {
-                    DisclosureGroup("Advanced settings", isExpanded: $advanced) {}
-                }
-                if advanced {
-                    settingSections(basic: false)
-                    Section {
-                        Button("Reset to tested defaults") { m.reset() }
-                            .disabled(!m.changed)
-                    } footer: {
-                        Text("Brings back all settings this game was tested with.")
-                    }
-                }
-            }
-            .formStyle(.grouped)
-            .onScrollGeometryChange(for: CGFloat.self) {
-                $0.contentSize.height + $0.contentInsets.top + $0.contentInsets.bottom - $0.containerSize.height
-            } action: { _, extraHeight in
-                fit(extraHeight)
-            }
-            HStack {
-                Toggle("Show this window at launch", isOn: $show).toggleStyle(.checkbox)
-                Spacer()
-                Button("Quit") { done(false) }
-                Button(cloud.status == "conflict" || cloud.status == "error" || cloud.status == "waiting" ? "Play local save" : "Play") { cloud.start { done(true) } }.keyboardShortcut(.defaultAction).disabled(!cloud.ready || cloud.busy || cloud.blocked)
-            }
-            .padding(20)
-        }
-        .frame(minWidth: 520, idealWidth: 560)
-        .onChange(of: cloud.ready) { _, _ in continueAutomatically() }
-        .onChange(of: cloud.busy) { _, _ in continueAutomatically() }
+    init(m: LauncherModel, cloud: CloudSaveModel? = nil, bar: CGFloat = 52, initialAdvanced: Bool = false, done: @escaping (Bool) -> Void, fit: @escaping (CGFloat) -> Void) {
+        self.m = m
+        self.cloud = cloud ?? .shared
+        self.bar = bar
+        self.done = done
+        self.fit = fit
+        _inAdvanced = State(initialValue: initialAdvanced)
     }
 
-    @ViewBuilder private func settingSections(basic: Bool) -> some View {
-        ForEach(m.sections(basic: basic), id: \.self) { section in
-            let rows = m.rows(in: section, basic: basic)
-            if !rows.isEmpty {
-                Section(section) {
-                    ForEach(rows) { SettingRow(s: $0, m: m) }
+    static let publisher: String? = LauncherPublisher.read()
+    static let art: Image? = info("CFBundleIconFile").flatMap { Bundle.main.image(forResource: $0) }.map { Image(nsImage: $0) }
+    static let icon: CGFloat = 112
+
+    private func continueAutomatically() {
+        if ProcessInfo.processInfo.environment["NXE_QUICK_PLAY"] == "1" && !NSEvent.modifierFlags.contains(.option) && cloud.canQuickPlay { start() }
+    }
+
+    private var advancedChangedCount: Int {
+        m.settings.filter { !$0.basic && !m.fixed.contains($0.env) && !$0.isDefault(m.values[$0.env] ?? $0.def) }.count
+    }
+
+    private func openAdvanced() {
+        if reduceMotion { inAdvanced = true } else { withAnimation(.snappy(duration: 0.24, extraBounce: 0)) { inAdvanced = true } }
+    }
+
+    private func closeAdvanced() {
+        if reduceMotion { inAdvanced = false } else { withAnimation(.snappy(duration: 0.24, extraBounce: 0)) { inAdvanced = false } }
+    }
+
+    var body: some View {
+        ZStack {
+            if inAdvanced {
+                advancedPage
+                    .transition(reduceMotion ? .opacity : .asymmetric(insertion: .move(edge: .trailing), removal: .move(edge: .trailing)))
+            } else {
+                mainPage
+                    .transition(reduceMotion ? .opacity : .asymmetric(insertion: .move(edge: .leading), removal: .move(edge: .leading)))
+            }
+        }
+        .clipped()
+        .frame(minWidth: LauncherWindowLayout.minWidth, idealWidth: LauncherWindowLayout.width, minHeight: LauncherWindowLayout.least)
+        .background(Surface.ground)
+        .ignoresSafeArea(edges: .top)
+        .onChange(of: mainHeight, initial: true) {
+            if mainHeight > 0 { fit(mainHeight) }
+        }
+        .onChange(of: show) { _, on in
+            guard !on, !inAdvanced else { return }
+            withAnimation(.easeOut(duration: 0.2)) { mainPosition.scrollTo(edge: .bottom) }
+        }
+        .onAppear { LanPlay.follow(m); continueAutomatically() }
+        .onChange(of: cloud.ready) { _, _ in continueAutomatically() }
+        .onChange(of: cloud.busy) { _, _ in continueAutomatically() }
+        .onChange(of: m.values["DM_NETWORK"] ?? "") { _, _ in LanPlay.follow(m) }
+    }
+
+    private var mainPage: some View {
+        VStack(spacing: 0) {
+            Color.clear.frame(height: bar)
+            ScrollView {
+                VStack(spacing: 0) {
+                    header
+                    mainSettings
+                }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { mainHeight = $0 }
+            }
+            .scrollPosition($mainPosition)
+            .scrollBounceBehavior(.basedOnSize)
+        }
+    }
+
+    private var advancedPage: some View {
+        ScrollView {
+            AdvancedSettingsContent(m: m)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            advancedBar
+        }
+    }
+
+    /// Top navigation bar on the secondary Advanced page, aligned with the 52 pt title bar and traffic lights
+    private var advancedBar: some View {
+        HStack(spacing: 10) {
+            Button(action: closeAdvanced) {
+                Label("Back", systemImage: "chevron.left")
+            }
+            .keyboardShortcut(.cancelAction)
+            .accessibilityLabel("Back to game settings")
+            Button("") { closeAdvanced() }
+                .keyboardShortcut("[", modifiers: .command)
+                .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
+            Text("Advanced settings").font(.headline).lineLimit(1)
+            Spacer(minLength: 12)
+            Button(action: start) {
+                Label("Play", systemImage: "play.fill").font(.system(.body, design: .rounded).weight(.semibold)).padding(.horizontal, 8)
+            }
+            .buttonStyle(.glassProminent).buttonBorderShape(.capsule).controlSize(.regular)
+            .keyboardShortcut(.defaultAction)
+            .disabled(checking)
+            .fixedSize()
+        }
+        .padding(.leading, 86).padding(.trailing, 16)
+        .frame(maxWidth: .infinity, minHeight: bar, maxHeight: bar)
+        .background(WindowDrag())
+        .background(Surface.ground)
+        .overlay(alignment: .bottom) { Divider() }
+    }
+
+    /// The game as the Switch's page for a game shows it: its tile on the left, and beside it its name, who made it and its version, and Play
+    private var header: some View {
+        HStack(alignment: .center, spacing: 20) {
+            GameIcon(art: Self.art, side: Self.icon)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(info("CFBundleName") ?? "Game").font(.system(.title, design: .rounded).weight(.bold)).lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .help(info("CFBundleName") ?? "")
+                Text(([Self.publisher] + ["Ver. \(info("CFBundleShortVersionString") ?? "1.0")"]).compactMap { $0 }.joined(separator: " · ")).foregroundStyle(.secondary).lineLimit(1)
+                .font(.callout)
+                .padding(.top, 3)
+                Button { start() } label: {
+                    Label("Play", systemImage: "play.fill").font(.system(.title3, design: .rounded).weight(.semibold)).padding(.horizontal, 30)
+                }
+                .buttonStyle(.glassProminent)
+                .controlSize(.extraLarge)
+                .keyboardShortcut(.defaultAction)
+                .disabled(checking)
+                .padding(.top, 12)
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 18)
+    }
+
+    private var mainSettings: some View {
+        VStack(spacing: 12) {
+            Box {
+                ForEach(m.settings.filter { $0.basic && m.visible($0) }) { SettingLine($0, m).equatable() }
+                if m.values["DM_MIC"] == "1" { MicrophoneDeviceRow() }
+                AccountUserRow(checking: checking)
+                CloudSavePanel(model: cloud)
+                Text("iCloud sync covers User 1. Other local users keep separate saves on this Mac.").font(.footnote).foregroundStyle(.secondary)
+            }
+            if PrewarmManifestUpdate.available || PrewarmUpload.available {
+                Box {
+                    if PrewarmManifestUpdate.available { PrewarmManifestRow() }
+                    if PrewarmUpload.available { PrewarmUploadRow() }
                 }
             }
+            Box(inset: false) {
+                AdvancedNavRow(changed: advancedChangedCount, open: openAdvanced)
+            }
+            lastLine.padding(.top, 4)
+        }
+        .padding(.horizontal, 20).padding(.bottom, 18)
+    }
+
+    /// Whether this window shows at all, as a welcome window asks it: a checkbox on its last line, not a row among the game's settings.
+    private var lastLine: some View {
+        VStack(spacing: 5) {
+            Toggle("Show this window at launch", isOn: $show).toggleStyle(.checkbox)
+            if !show { Text("Hold Option (⌥) while opening the app to see it again.").font(.footnote) }
+        }
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity)
+    }
+
+    /// Play, once the cloud's save is compared with this Mac's: a save that changed on both sides is the player's pick, not the newer file's (SaveCheck)
+    private func start() {
+        AccountUsers.applyToEnv()
+        cloud.start { done(true) }
+    }
+}
+
+/// An AppKit view behind the Advanced navigation bar's controls so dragging its empty area moves the window
+private struct WindowDrag: NSViewRepresentable {
+    final class Strip: NSView { override var mouseDownCanMoveWindow: Bool { true } }
+    func makeNSView(context: Context) -> Strip { Strip() }
+    func updateNSView(_ strip: Strip, context: Context) {}
+}
+
+/// The microphone's input device, a row of the basic box while Microphone is on. Kept in this app's preferences as launcher.DM_MIC_DEVICE (a Core Audio UID, or
+/// "default" for the system's input), which launcher.c puts into DM_MIC_DEVICE; a DM_MIC_DEVICE set at launch or by an env file wins, and is shown here
+private struct MicrophoneDeviceRow: View {
+    @AppStorage("launcher.DM_MIC_DEVICE") private var savedDevice = "default"
+    @State private var devices = MicrophoneInputDevices.list()
+    private let fixed = getenv("DM_MIC_DEVICE").map { String(cString: $0) }
+
+    private var options: [[String]] {
+        let value = fixed ?? savedDevice
+        return [["default", "System Default"]]
+            + (value != "default" && !devices.contains { $0.uid == value } ? [[value, "Selected device unavailable"]] : [])
+            + devices.map { [$0.uid, $0.name] }
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            RowLabel(icon: "waveform.badge.mic") {
+                Text("Microphone input").opacity(fixed == nil ? 1 : 0.5)
+                if fixed != nil { Text("Set at launch or by an env file").font(.footnote).foregroundStyle(.secondary) }
+            }
+            Spacer(minLength: 8)
+            MenuChoice(title: "Microphone input", options: options, value: fixed ?? savedDevice, set: { savedDevice = $0 })
+                .disabled(fixed != nil)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            devices = MicrophoneInputDevices.list()
         }
     }
 }
+
+private struct MicrophoneInputDevice: Identifiable, Hashable {
+    let uid: String
+    let name: String
+    var id: String { uid }
+}
+
+private enum MicrophoneInputDevices {
+    static func list() -> [MicrophoneInputDevice] {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices,
+                                                 mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size) == noErr,
+              size >= UInt32(MemoryLayout<AudioDeviceID>.size) else { return [] }
+        var ids = [AudioDeviceID](repeating: kAudioObjectUnknown, count: Int(size) / MemoryLayout<AudioDeviceID>.stride)
+        let status = ids.withUnsafeMutableBytes { bytes in
+            AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, bytes.baseAddress!)
+        }
+        guard status == noErr else { return [] }
+        return ids.compactMap { device in
+            guard hasInput(device), let uid = string(device, selector: kAudioDevicePropertyDeviceUID),
+                  let name = string(device, selector: kAudioObjectPropertyName), !uid.isEmpty else { return nil }
+            return MicrophoneInputDevice(uid: uid, name: dualSenseOverUSB(device) ? "\(name) (USB)" : name)
+        }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    private static func hasInput(_ device: AudioDeviceID) -> Bool {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreamConfiguration,
+                                                 mScope: kAudioDevicePropertyScopeInput,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(device, &address, 0, nil, &size) == noErr,
+              size >= UInt32(MemoryLayout<AudioBufferList>.size) else { return false }
+        let data = UnsafeMutableRawPointer.allocate(byteCount: Int(size), alignment: MemoryLayout<AudioBufferList>.alignment)
+        defer { data.deallocate() }
+        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, data) == noErr else { return false }
+        let buffers = UnsafeMutableAudioBufferListPointer(data.assumingMemoryBound(to: AudioBufferList.self))
+        return buffers.contains { $0.mNumberChannels > 0 }
+    }
+
+    // A DualSense or DualSense Edge on USB: CoreAudio exposes its USB VID:PID at the end of ModelUID ("<name>:054C:0CE6" / ":0DF2").
+    private static func dualSenseOverUSB(_ device: AudioDeviceID) -> Bool {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyTransportType,
+                                                 mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        var transport: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &transport) == noErr,
+              transport == kAudioDeviceTransportTypeUSB,
+              let model = string(device, selector: kAudioDevicePropertyModelUID) else { return false }
+        let parts = model.split(separator: ":", omittingEmptySubsequences: false)
+        guard parts.count >= 3,
+              let vid = UInt32(parts[parts.count - 2], radix: 16),
+              let pid = UInt32(parts[parts.count - 1], radix: 16) else { return false }
+        return vid == 0x054C && (pid == 0x0CE6 || pid == 0x0DF2)
+    }
+
+    private static func string(_ device: AudioDeviceID, selector: AudioObjectPropertySelector) -> String? {
+        var address = AudioObjectPropertyAddress(mSelector: selector,
+                                                 mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        var value: CFString?
+        var size = UInt32(MemoryLayout<CFString?>.size)
+        let status = withUnsafeMutablePointer(to: &value) { pointer in
+            AudioObjectGetPropertyData(device, &address, 0, nil, &size, UnsafeMutableRawPointer(pointer))
+        }
+        guard status == noErr, let value else { return nil }
+        return value as String
+    }
+}
+
+
+
 
 private final class Launcher: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let model: LauncherModel
     var window: NSWindow?
     var play = false
+    var content: CGFloat = 0   // the main page's height below the title bar
+    var placed = false   // the window has its measured height and its place on the screen; until then it is transparent (place)
+    private var userResized = false   // true once the user or window manager resizes the window; fit() stops overriding height
+    private var programmaticResize = false
+    private var dragged = false
+    private var screenWork: DispatchWorkItem?
 
     init(_ model: LauncherModel) { self.model = model }
 
     func applicationDidFinishLaunching(_ n: Notification) {
         let name = info("CFBundleName") ?? "Game"
         let menu = NSMenu(), item = NSMenuItem(), app = NSMenu()
+        app.addItem(withTitle: "Hide \(name)", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        app.addItem(.separator())
+        app.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         app.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        app.addItem(.separator())
         app.addItem(withTitle: "Quit \(name)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.submenu = app; menu.addItem(item); NSApp.mainMenu = menu
-        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 660), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-        w.title = name; w.isReleasedWhenClosed = false; w.delegate = self
-        w.contentMinSize = NSSize(width: 520, height: 0)
+        let w = LauncherWindowLayout.makeWindow(title: name)
+        w.delegate = self
+        w.alphaValue = 0   // until place(): avoids showing at the placeholder height before the first layout pass
         window = w
         if let screen = w.screen ?? NSScreen.main {
             w.setFrameTopLeftPoint(NSPoint(x: screen.visibleFrame.midX - w.frame.width / 2, y: screen.visibleFrame.maxY))
         }
-        let host = NSHostingView(rootView: LauncherView(m: model, cloud: .shared, done: { [weak self] in self?.finish($0) }, fit: { [weak self] in self?.fit($0) }))
-        host.sizingOptions = []   // the Form's measured scroll content owns the height, including after collapse
+        let barHeight = w.frame.height - w.contentLayoutRect.height
+        let host = SettingsHost(rootView: LauncherView(m: model, bar: barHeight, done: { [weak self] in self?.finish($0) }, fit: { [weak self] in self?.fit($0) }))
+        host.sizingOptions = [.minSize]
         w.contentView = host
         host.layoutSubtreeIfNeeded()
         // no activation and no ordering in front of another app's windows: LaunchServices activates an app opened from Finder or the Dock (applicationDidBecomeActive), open -g does not
         if NSApp.isActive { w.makeKeyAndOrderFront(nil) } else { w.orderBack(nil) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.place() }
     }
     func applicationDidBecomeActive(_ n: Notification) { window?.makeKeyAndOrderFront(nil) }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {   // ⌘Q, or a logout or restart: the app ends without the game (exit 0, as Quit)
@@ -111,16 +358,94 @@ private final class Launcher: NSObject, NSApplicationDelegate, NSWindowDelegate 
         return .terminateNow   // not terminateCancel, which a logout or restart takes as a refusal and stops
     }
     func windowWillClose(_ n: Notification) { finish(false) }
+    func windowDidResize(_ n: Notification) {
+        if placed && !programmaticResize { userResized = true }
+    }
 
-    func fit(_ extraHeight: CGFloat) {
+    private func setWindowFrame(_ w: NSWindow, _ frame: NSRect, animate: Bool) {
+        programmaticResize = true
+        defer { programmaticResize = false }
+        w.setFrame(frame, display: true, animate: animate)
+    }
+
+    /// The window moved onto another display (a window manager moved it, or the player dragged it): clamp its height to that display's visible height minus margin.
+    /// During a live mouse drag, wait via one cancellable work item until the button is released so setFrame never fights the window server or double-fires.
+    func windowDidChangeScreen(_ n: Notification) {
+        guard placed, content > 0 else { return }
+        screenWork?.cancel(); screenWork = nil
+        if NSEvent.pressedMouseButtons != 0 {
+            dragged = true
+            let work = DispatchWorkItem { [weak self] in self?.finishScreenChange() }
+            screenWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: work)
+            return
+        }
+        finishScreenChange()
+    }
+
+    private func finishScreenChange() {
+        screenWork = nil
+        guard placed, content > 0, let w = window, let screen = w.screen else { return }
+        if NSEvent.pressedMouseButtons != 0 {
+            dragged = true
+            let work = DispatchWorkItem { [weak self] in self?.finishScreenChange() }
+            screenWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: work)
+            return
+        }
+        let wasDragged = dragged
+        dragged = false
+        let chrome = w.frame.height - w.contentLayoutRect.height
+        let target = userResized ? w.frame.height : max(content + chrome, LauncherWindowLayout.minHeight)
+        let visible = screen.visibleFrame
+        let width = min(w.frame.width, max(LauncherWindowLayout.minWidth, visible.width))
+        if wasDragged {
+            var next = LauncherWindowLayout.fitted(w.frame, height: target, visible: visible)
+            next.size.width = width
+            if abs(next.height - w.frame.height) > 0.5 || abs(next.maxY - w.frame.maxY) > 0.5 || abs(next.width - w.frame.width) > 0.5 {
+                setWindowFrame(w, next, animate: false)
+            }
+        } else {
+            // Moved by a window manager: refit to the destination display's height and centre it there
+            let probe = NSRect(x: w.frame.minX, y: visible.maxY - LauncherWindowLayout.margin(visible), width: width, height: 1)
+            let h = LauncherWindowLayout.fitted(probe, height: target, visible: visible).height
+            setWindowFrame(w, NSRect(x: w.frame.minX, y: w.frame.maxY - h, width: width, height: h), animate: false)
+            w.center()
+        }
+    }
+
+    /// Main page content height (LauncherView.fit): fit once before place(), and adjust while the window has not been manually resized
+    /// if the main page itself grows/shrinks (e.g. toggling Microphone or Show at launch).
+    func fit(_ height: CGFloat) {
+        content = height
         guard let w = window, let screen = w.screen else { return }
-        let frame = LauncherWindowLayout.fitted(w.frame, extraHeight: extraHeight, visible: screen.visibleFrame)
-        if abs(frame.height - w.frame.height) > 0.5 { w.setFrame(frame, display: true) }
+        if placed && userResized { return }
+        let chrome = w.frame.height - w.contentLayoutRect.height
+        let target = max(height + chrome, LauncherWindowLayout.minHeight)
+        let next = LauncherWindowLayout.fitted(w.frame, height: target, visible: screen.visibleFrame)
+        if !placed {
+            setWindowFrame(w, next, animate: false)
+            place()
+        } else if abs(next.height - w.frame.height) > 0.5 {
+            setWindowFrame(w, next, animate: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        }
+    }
+
+    func place() {
+        guard !placed, let w = window else { return }
+        placed = true
+        w.center()
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            w.alphaValue = 1
+        } else {
+            NSAnimationContext.runAnimationGroup { $0.duration = 0.12; w.animator().alphaValue = 1 }
+        }
     }
 
     func finish(_ play: Bool) {
         guard let w = window else { return }
         window = nil; self.play = play
+        screenWork?.cancel(); screenWork = nil
         // The main thread blocks in launcher.c's waitpid once run() returns, so the window must leave the screen now: no fade-out (it runs on later run-loop passes),
         // and dmMacLauncher flushes the order-out (AppKit commits it at the end of a pass). Without both, the window stayed on screen, not responding, until the game ended
         w.animationBehavior = .none
@@ -130,32 +455,125 @@ private final class Launcher: NSObject, NSApplicationDelegate, NSWindowDelegate 
     }
 }
 
+/// The settings' hosting view. A click on a window that is not the key window acts on what it lands on, including SlidingChoice's DragGesture.
+final class SettingsHost<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
 enum LauncherWindowLayout {
-    static func fitted(_ frame: NSRect, extraHeight: CGFloat, visible: NSRect) -> NSRect {
-        let top = min(frame.maxY, visible.maxY)
-        let height = min(frame.height + extraHeight, top - visible.minY)
-        return NSRect(x: frame.minX, y: top - height, width: frame.width, height: height)
+    static let minWidth: CGFloat = 520
+    static let width: CGFloat = 560
+    static let minHeight: CGFloat = 640   // initial comfortable height so the secondary Advanced list scrolls cleanly without resizing the window
+    static let least: CGFloat = 320       // minimum window height, and a window dragged near the screen's bottom edge is never squashed below this
+
+    /// Builds the launcher's NSWindow: resizable with .fullScreenNone so tiling window managers such as AeroSpace leave it floating (no AXFullScreenButton)
+    /// while keeping manual resizing and the green zoom button working.
+    static func makeWindow(title: String) -> NSWindow {
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: minHeight),
+                         styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        w.collectionBehavior.insert(.fullScreenNone)
+        w.minSize = NSSize(width: minWidth, height: least)
+        w.title = title; w.isReleasedWhenClosed = false
+        w.backgroundColor = Surface.groundColor
+        w.titleVisibility = .hidden; w.titlebarAppearsTransparent = true
+        let bar = NSToolbar(identifier: "launcher")
+        bar.displayMode = .iconOnly; bar.allowsUserCustomization = false; bar.allowsDisplayModeCustomization = false
+        w.toolbar = bar; w.toolbarStyle = .unified; w.titlebarSeparatorStyle = .none
+        return w
+    }
+
+    /// The room the window keeps to the screen's top and bottom edges: 64 pt on a 14-inch laptop's screen and larger, down to 20 pt on a 700 pt screen.
+    static func margin(_ visible: NSRect) -> CGFloat { min(64, max(20, 20 + ((visible.height - 700) / 5.5).rounded())) }
+
+    /// The window's frame at a target height. Preserves the top edge (clamped inside the top margin), caps to the visible screen minus top and bottom margins,
+    /// and never collapses below `least` when dragged near the bottom edge.
+    static func fitted(_ frame: NSRect, height: CGFloat, visible: NSRect) -> NSRect {
+        let m = margin(visible)
+        let top = min(frame.maxY, visible.maxY - m)
+        let maxH = max(least, visible.height - 2 * m)
+        let h = max(min(height, top - visible.minY - m, maxH), min(height, least))
+        return NSRect(x: frame.minX, y: top - h, width: frame.width, height: h)
     }
 }
 
-// 1: Play (the window's settings are in the environment), 0: the player quit, 2: no window (no launcher.json, or "Show this window at launch" off): launcher.c applies the saved choices
-@_cdecl("dm_mac_launcher")
-@MainActor public func dmMacLauncher() -> Int32 {
-    let file = Bundle.main.resourceURL.map { $0.appendingPathComponent("dm/launcher.json") }.flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode(SettingsFile.self, from: $0) } ?? SettingsFile(settings: [])
-    let hidden = ProcessInfo.processInfo.environment["DM_LAUNCHER"] == "0" || ((UserDefaults.standard.object(forKey: "window.show") as? Bool) == false && !NSEvent.modifierFlags.contains(.option))
-    let quickPlay = ProcessInfo.processInfo.environment["NXE_QUICK_PLAY"] == "1"
-    if (hidden || file.settings.isEmpty) && !CloudSaveModel.hasFolder && !quickPlay {
-        return CloudSaveModel.headlessPreflight() ? 2 : 0
+// Called on the main thread after settings and cloud-save decisions. The OS can present
+// its consent alert even when the settings window is suppressed.
+@_cdecl("dm_mac_microphone_consent")
+public func dmMacMicrophoneConsent() -> Int32 {
+    switch AVAudioApplication.shared.recordPermission {
+    case .granted: return 1
+    case .undetermined:
+        _ = NSApplication.shared
+        var allowed: Bool?
+        AVAudioApplication.requestRecordPermission { granted in
+            DispatchQueue.main.async { allowed = granted }
+        }
+        while allowed == nil {
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+        }
+        if allowed == true {
+            fputs("launcher: microphone permission allowed\n", stderr)
+            return 1
+        }
+    default: break
     }
-    let model = LauncherModel(file.settings)
+    fputs("launcher: microphone permission denied\n", stderr)
+    return 0
+}
+
+private var cachedLauncherSettings: [Setting]?
+private var loadedLauncherSettings = false
+
+private func launcherSettings() -> [Setting]? {
+    if loadedLauncherSettings { return cachedLauncherSettings }
+    loadedLauncherSettings = true
+    guard let url = Bundle.main.resourceURL?.appendingPathComponent("dm/launcher.json"),
+          let data = try? Data(contentsOf: url) else { return nil }
+    guard let file = try? JSONDecoder().decode(SettingsFile.self, from: data) else {
+        fputs("[RED] launcher: dm/launcher.json cannot be read; starting the game\n", stderr)
+        return nil
+    }
+    cachedLauncherSettings = file.settings
+    return file.settings
+}
+
+// Record which settings in dm/launcher.json are already set in the launch environment, before launcher.c reads env.txt.
+// DM_LAN_PEERS is not a row. A value set at launch is still fixed, or the peers field replaces it with the saved text.
+@_cdecl("dm_mac_record_launch_keys")
+public func dmMacRecordLaunchKeys() {
+    let settings = launcherSettings() ?? []
+    var keys = settings.map(\.env).filter { getenv($0) != nil }
+    if getenv("DM_LAN_PEERS") != nil && !keys.contains("DM_LAN_PEERS") { keys.append("DM_LAN_PEERS") }
+    if getenv("DM_USER") != nil && !keys.contains("DM_USER") { keys.append("DM_USER") }
+    if getenv("DM_KEYMAP") != nil && !keys.contains("DM_KEYMAP") { keys.append("DM_KEYMAP") }
+    if getenv("DM_PAD_MAP") != nil && !keys.contains("DM_PAD_MAP") { keys.append("DM_PAD_MAP") }
+    setenv("DM_ENV_LAUNCH_KEYS", keys.joined(separator: " "), 1)
+}
+
+// 1: start the game (resolved settings from dm/launcher.json are in the environment), 0: the player quit.
+// showWindow == 0 (DM_LAUNCHER=0 or --no-launcher): resolve and apply saved choices + launcher.json defaults without initializing AppKit or SaveCheck.
+@_cdecl("dm_mac_launcher")
+@MainActor public func dmMacLauncher(_ showWindow: Int32) -> Int32 {
+    guard let settings = launcherSettings(), !settings.isEmpty else { return 1 }
+    if showWindow == 0 && !CloudSaveModel.hasFolder {
+        LauncherModel(settings).apply(persist: false)
+        return CloudSaveModel.headlessPreflight() ? 1 : 0
+    }
+    if (UserDefaults.standard.object(forKey: "window.show") as? Bool) == false && !NSEvent.modifierFlags.contains(.option) && !CloudSaveModel.hasFolder {
+        fputs("launcher: settings window off (hold Option at launch to show it)\n", stderr)
+        guard CloudSaveModel.headlessPreflight() else { return 0 }
+        LauncherModel(settings).apply(persist: false)
+        return 1
+    }
+    let model = LauncherModel(settings)
     let app = NSApplication.shared, launcher = Launcher(model)
     app.setActivationPolicy(.regular)
     app.delegate = launcher
-    fputs("launcher: \(file.settings.count) settings shown\n", stderr)
+    fputs("launcher: \(settings.count) settings shown\n", stderr)
     app.run()
     CATransaction.flush()   // finish's order-out
     app.setActivationPolicy(.prohibited)   // the host is the game's app from here on
     guard launcher.play else { fputs("launcher: quit without starting the game\n", stderr); return 0 }
-    model.apply()
+    model.apply(persist: true)
     return 1
 }

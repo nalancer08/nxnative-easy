@@ -81,6 +81,7 @@ int main(void) {
     for (int i = 0; i < 65536; i += 64) pool_a[i] = (uint8_t)i;
     game_pool = (pool_t){MAGIC('P', 'O', 'O', 'L'), 0x8, pool_a, 65536, NULL, 0};
     game_tex = (tex_t){.magic = MAGIC('T', 'E', 'X', 0), .mem = pool_a + 0x2000, .pool = &game_pool, .off = 0x2000, .serial = 77}; game_tex.L.size = 0x1000;
+    game_tex.d.pkg_layout = 0x404; game_tex.d.gob_order = 1;
     game_prog = (prog_t){.magic = MAGIC('P', 'R', 'O', 'G'), .nstage = 2, .serial = 5};
     game_dpool = (dpool_t){&game_pool, 0x8000, 256};
     seg s0 = {{0}, 0}, s1 = {{0}, 0}, s2 = {{0}, 0}; segs_by_addr[0] = &s0; segs_by_addr[1] = &s1; segs_by_addr[2] = &s2;
@@ -106,6 +107,7 @@ int main(void) {
     uint64_t *call = emit(&s0, OP_CALL, 8); *call = (uint64_t)(uintptr_t)s1.p;
     uint64_t *jump = emit(&s0, OP_JUMP, 8); *jump = (uint64_t)(uintptr_t)s2.p;
     p_clear_buf *cb = emit(&s1, OP_CLEAR_BUF, sizeof *cb); *cb = (p_clear_buf){(uint64_t)(uintptr_t)pool_a + 0x8000, 0x100, 0xdeadbeef, 0};
+    p_viewports *vp = emit(&s1, OP_VIEWPORTS, sizeof *vp); vp->n = 1; vp->v[0][2] = 1280; vp->v[0][3] = 720; vp->origin = NVN_WINDOW_ORIGIN_MODE_LOWER_LEFT + 1;
     emit(&s1, OP_END, 0);
     uint64_t *fs = emit(&s2, OP_FENCE_SYNC, 8); *fs = (uint64_t)(uintptr_t)&game_sync;
     p_render_cond *rc = emit(&s2, OP_RENDER_COND, sizeof *rc); rc->mode = 1; rc->addr = (uint64_t)(uintptr_t)pool_b + 0x2000;
@@ -127,10 +129,18 @@ int main(void) {
 
     cap_writer w; CHECK(cap_open(&w, path), "open for writing");
     const char *lay = cap_layout();
+    const char *legacy = "format 1\nops 54\n";
+    CHECK(!cap_layout_matches(legacy, strlen(legacy)), "old absolute descriptor handles require a new capture");
+    uint8_t bounds[16] = {0}; CHECK(cap_rec_fields(OP_DEPTH_BOUNDS, bounds, 8 + sizeof(p_depth_bounds), &enc, NULL), "a depth bounds record has no pointer to walk");
+    const char *origin_layout = strstr(lay, "p_viewports 392");
+    CHECK(origin_layout && cap_layout_matches(lay, (size_t)(origin_layout - lay)), "captures before the viewport-origin extension remain readable");
+    const char *gob_layout = strstr(lay, "nvn_texdesc 40");
+    CHECK(gob_layout && cap_layout_matches(lay, (size_t)(gob_layout - lay)), "captures before the texture-order extension remain readable");
+    nvn_texdesc legacy_desc = {0}; uint32_t legacy_pkg = 0x1000;
+    memcpy((uint8_t *)&legacy_desc + offsetof(nvn_texdesc, pkg_layout), &legacy_pkg, sizeof legacy_pkg);
+    CHECK(legacy_desc.pkg_layout == legacy_pkg && legacy_desc.gob_order == 0, "old descriptors retain packaged layout and X1 replay order");
     const char *multi_layout = strstr(lay, "op 55 p_multi_draw");
-    CHECK(multi_layout && cap_layout_matches(lay, (size_t)(multi_layout - lay)), "the complete legacy record layout remains readable");
-    const char *strides_layout = strstr(lay, "p_copy_strides");
-    CHECK(strides_layout && cap_layout_matches(lay, (size_t)(strides_layout - lay)), "the layout before the copy strides' tail remains readable");
+    CHECK(multi_layout && !cap_layout_matches(lay, (size_t)(multi_layout - lay)), "an incomplete format-2 layout remains rejected");
     CHECK(cap_layout_matches(lay, strlen(lay)) && !cap_layout_matches(lay, strlen(lay) - 1), "accept the current layout, reject a truncated extension");
     cap_put(&w, CAP_LAYT, 0, lay, strlen(lay), 0);
     for (int r = 0; r < nregs; r++) { uint8_t b[sizeof(cap_regn) + 65536]; cap_regn h = {(uint32_t)r, r == 2, regs[r].lo, regs[r].size};
@@ -162,10 +172,12 @@ int main(void) {
     for (int i = 0; i < 3; i++) walk(all[i], segbuf[i], &dec, NULL);
     // every field: the same offset in the fresh region, or the rebuilt object
 #define AT(i, ptr, T) (*(T *)(segbuf[i] + ((const uint8_t *)(ptr) - all[i]->p)))
+    CHECK(AT(1, vp, p_viewports).origin == vp->origin, "recorded viewport origin survives relocation");
     const p_set_rt *rt = (const p_set_rt *)(segbuf[0] + 8);
     CHECK(rt->n == 2 && rt->color[1] == &new_tex, "a texture object pointer → the rebuilt object");
     CHECK((const uint8_t *)rt->color[0] > segbuf[0] && (const uint8_t *)rt->color[0] < segbuf[0] + seglen[0], "a snapshot inside the record → the same place in the copy");
     CHECK(rt->color[0]->mem == new_base[0] + 0x2000 && rt->color[0]->pool == &new_pool && rt->color[0]->serial == 78, "the snapshot's storage relocated");
+    CHECK(rt->color[0]->d.pkg_layout == 0x404 && rt->color[0]->d.gob_order == 1, "the snapshot retains packaged dimensions and its captured GOB order");
     CHECK(rt->depth->mem == new_base[0] + 0x4000 && rt->depth->serial == 79, "the depth snapshot relocated");
     CHECK(AT(0, bp, p_bind_program).prog == &new_prog && AT(0, bp, p_bind_program).stages == 3, "program pointer");
     CHECK(AT(0, sp, p_set_pool).pool == &new_dp, "descriptor pool pointer");
@@ -202,6 +214,38 @@ int main(void) {
     cap_put(&w, CAP_FAIL, 0, why, strlen(why), 0); CHECK(cap_close(&w), "close rejected capture");
     CHECK(cap_load(&rd, path) == 1 && cap_next(&rd, &c, &d) == 1 && c.tag == CAP_FAIL && c.raw == strlen(why) && !memcmp(d, why, c.raw), "failure reason survives the capture file round-trip");
     free(d); cap_unload(&rd);
+    // sparse CAP_REGN (header-only) + CAP_RSPA spans round-trip without writing the untouched virtual range
+    {
+        uint64_t vsize = 32ull << 20;
+        uint8_t s0b[4096], s1b[4096];
+        for (int i = 0; i < 4096; i++) { s0b[i] = (uint8_t)(i * 3 + 1); s1b[i] = (uint8_t)(i * 7 + 5); }
+        cap_regn sh = {7, 0, 0x100000000ull, vsize};
+        cap_span sp0 = {7, 0, 4096, sizeof s0b}, sp1 = {7, 0, 20ull << 20, sizeof s1b};
+        cap_buf sb0 = {0}, sb1 = {0};
+        cap_buf_put(&sb0, &sp0, sizeof sp0); cap_buf_put(&sb0, s0b, sizeof s0b);
+        cap_buf_put(&sb1, &sp1, sizeof sp1); cap_buf_put(&sb1, s1b, sizeof s1b);
+        CHECK(cap_open(&w, path), "open sparse capture");
+        cap_put(&w, CAP_REGN, 1, &sh, sizeof sh, 0);
+        cap_put(&w, CAP_RSPA, 1, sb0.p, sb0.n, 1);
+        cap_put(&w, CAP_RSPA, 1, sb1.p, sb1.n, 1);
+        uint64_t sraw = w.raw;
+        CHECK(cap_close(&w), "close sparse capture");
+        cap_buf_free(&sb0); cap_buf_free(&sb1);
+        CHECK(sraw < 16384, "sparse region writes only header and non-zero spans");
+        CHECK(cap_load(&rd, path) == 1, "load sparse capture");
+        int got_hdr = 0, got_sp = 0;
+        while (cap_next(&rd, &c, &d) == 1) {
+            if (c.tag == CAP_REGN) { cap_regn h; memcpy(&h, d, sizeof h); got_hdr = c.raw == sizeof h && h.index == 7 && h.size == vsize; }
+            if (c.tag == CAP_RSPA) {
+                cap_span sp; memcpy(&sp, d, sizeof sp);
+                if (sp.region == 7 && sp.off == 4096 && sp.len == sizeof s0b && !memcmp(d + sizeof sp, s0b, sizeof s0b)) got_sp |= 1;
+                if (sp.region == 7 && sp.off == (20ull << 20) && sp.len == sizeof s1b && !memcmp(d + sizeof sp, s1b, sizeof s1b)) got_sp |= 2;
+            }
+            free(d);
+        }
+        cap_unload(&rd);
+        CHECK(got_hdr && got_sp == 3, "sparse CAP_REGN header and CAP_RSPA spans round-trip");
+    }
     unlink(path);
     printf("t_capture: %d checks, %d failed\n", checks, failed);
     return failed != 0;

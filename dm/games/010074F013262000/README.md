@@ -29,8 +29,21 @@ integrated into the base/update shader census, so DLC rendering is unvalidated.
   containing region cannot work. [patches.py](patches.py) changes that arena's
   bump increment, subtraction and capacity together, to 512 MB + 128 KB, and its
   containing region to 4 GB. All changes are gated by main build ID `82d187fe9ef9be921b8e1b1cddf7bd28`,
-  also reported for 2.2.0 below.
+  also reported for 2.2.0 below, and listed in `ALIAS_CUTS`.
   The SDK build takes the existing node-area and large-region alignment cuts.
+- **Resolved on Mac, compact layout exhaustion** ([GitHub issue #3149](https://github.com/seedds/nxnative/issues/3149),
+  [ALIAS_CUTS](../../../docs/reference/memory.md#cuts-that-only-fit-an-iphones-alias-region)):
+  with the 4 GB / 512 MB compact cuts applied on the Mac, the cutscene after the
+  first chapter's mid-scene battle returned null for a 0x217a0-byte allocation
+  (`sig=11 addr=0x8` at `main+0x43060` ← `main+0xbaa58c`); `DM_SVC=1` on M3 Max
+  measured about 4.23 GB of virtual address space used in that region (241–243 MB
+  first arena, 3,924 MB in subsequent windows, and a 64 MB top block). The Mac
+  loader now restores all six `ALIAS_CUTS` at load when the alias region is at
+  least 64 GB, keeping Monolith's 60 GB layout (clearing that cutscene on M3 Max);
+  iOS and smaller `DM_ALIAS_SIZE` runs keep the compact layout.
+  **Open:** the separate handheld-mode Zstd worker crash in issue #3149
+  (`pc=main+0x1266910 lr=main+0x1257cd4 addr=0x7174 x0=0`) still needs a rerun
+  with the restored 60 GB layout before associating it with the same cause.
 - A 40-second diagnostic run with the original arenas had 2,092.4 MB committed:
   about 203 MB in the first arena, about 1.8 GB in subsequent windows, and a 64 MB
   allocation near the end of the reservation. Original-layout opening battle
@@ -136,6 +149,37 @@ iPad gameplay and DLC content beyond those menus remain unvalidated.
   corrected compact gameplay (`boot33compact512`) confirms bump `0xf6070000`,
   a 512 MB + 128 KB first-arena capacity and about 225 MB committed there.
 
+## Frame rate
+
+The profile selects 60 fps through [Monolith's native frame interval](../../../docs/reference/frame-rate.md#monoliths-native-frame-interval).
+The launcher offers 30 and 60 fps. `DM_FPS_TARGET=30` requests the original
+two-vsync interval, and `DM_FPS_TARGET=0` leaves the interval to the game. The
+existing engine matcher finds the interval in the 1.0.0 base and 2.2.1 update.
+The world update uses that same interval to compute its nominal step and clamp
+its elapsed time. The host continues to use the game's engine clock.
+
+The game's event player checks completion in two places, both against the
+authored timeline end plus a fixed 1/30 s margin. At the one-vsync step the
+clamped timeline can stop short of that margin and leave an event waiting
+forever. The [matched correction](patches.py) uses 1/60 s in one-vsync mode
+and keeps 1/30 s otherwise. Both complete functions and the engine interval
+setter must match before the rewriter installs either site or enables native
+frame targets. Both builds resolve without fixed offsets. The two check
+sequences are absent from Xenoblade Chronicles 2 2.1.0 and Xenoblade Chronicles:
+Definitive Edition 1.1.2, so this correction belongs to XC3's event player.
+The event diagnosis comes from [imforever89-create and the XC3 Recomp verification](https://github.com/jmars125/xc3-recomp/pull/116).
+
+On an Apple M6 (macOS 27.2.1, docked at 1920×1080), the median displayed
+frame interval at the startup notice went from 33.33 ms at 30 fps to 16.67 ms
+at 60. Both opening movies completed at their original 30 pictures per second.
+The following event moved into the auto-attack tutorial and the first battle.
+Standing in that battle after closing the tutorial gave 16.67 ms median and
+95th-percentile displayed intervals, with about 58 game frames per second
+over 20 seconds including hitches. The playtest used the full shader library
+and disabled the pipeline archive after Apple's Metal serializer stalled on
+startup. The base executable was checked offline. Later gameplay and iOS
+remain untested at 60 fps.
+
 ## Mac validation and remaining work
 
 `boot33compact512` uses the complete shader set, the corrected compact modules
@@ -196,7 +240,9 @@ During a movie, Plus then a held X skips it. The diagnostic watchdog is off when
 
 ## Found on this game
 
+- [Archive members of mod folders](../../../docs/reference/services.md#archive-members-of-mod-folders): its file mods replace members of `bf3.arh` and of each add-on's archive.
 - [Same-pass feedback through a read-only image](../../../docs/reference/rendering.md#same-pass-feedback-read-through-a-snapshot): lighting shader `15816d836842bfb5` reads its R32Uint zone mask between barriers. Reading the previous frame’s mask made the Colony Sigma cutscene alternate in brightness. Resolved ([#1009](https://github.com/seedds/nxnative/issues/1009)): measured on an Apple M2 in Events Theater chapter 1's Colony Sigma battle, 8 of 10 bursts flipped brightness every frame before (sign-flip fraction 0.83–1.00), at most 0.28 of 11 after. The extra snapshots cost GPU time there: p50 50.4 → 53.0 ms, 18.3 → 17.2 fps. Open: if the shader loads the mask at its own pixel, a tile read (as sampled textures have) would avoid that cost; it needs the translator to record image loads' coordinates.
+- [Integer attachments are not read from the tile](../../../docs/reference/rendering.md#integer-attachments-are-not-read-from-the-tile): nine community prewarm rows read the R32Uint zone mask from the tile; Apple's compiler service died on them and every start that read the list aborted (resolved, [#3741](https://github.com/seedds/nxnative/issues/3741); rows pruned from `pso_manifest.tsv.gz`).
 - [Monolith ARH1, XBC1 and HCPS/SLCT shader containers](../../../docs/reference/shaders.md#monolith-arh1-xbc1-and-hcpsslct-shader-containers).
 - [Subgroup operations rewritten for a one-lane subgroup](../../../docs/reference/shaders.md#subgroup-operations-rewritten-for-a-one-lane-subgroup).
 - [IMAGE usage does not split texture storage](../../../docs/reference/rendering.md#image-usage-does-not-split-texture-storage).
@@ -205,5 +251,8 @@ During a movie, Plus then a held X skips it. The diagnostic watchdog is off when
 - [Transform feedback captured by a vertex entry point](../../../docs/reference/rendering.md#transform-feedback-captured-by-a-vertex-entry-point): interleaved outputs and geometry capture.
 - [A host lock held across a same-core handoff](../../../docs/reference/threads.md#a-host-lock-held-across-a-same-core-handoff): contended native decoder waits must release a handoff.
 - [oe calls answered without an applet proxy](../../../docs/reference/services.md#oe-calls-answered-without-an-applet-proxy): enabling album-image notifications dereferenced the absent SelfController.
+- [Cuts that only fit an iPhone's alias region](../../../docs/reference/memory.md#cuts-that-only-fit-an-iphones-alias-region): the Mac loader restores the six allocator cuts at load when the alias region is at least 64 GB.
 - [The SDK's address-region node area](../../../docs/reference/memory.md#the-sdks-address-region-node-area) and [1 GB alignment of regions of 1 GB and more](../../../docs/reference/memory.md#1-gb-alignment-of-regions-of-1-gb-and-more).
 - [Block-compressed storage the CPU wrote before first use](../../../docs/reference/nvn-objects.md#block-compressed-storage-the-cpu-wrote-before-first-use): uncompressed 3D particle steering fields, taken from their storage too (GitHub issue #1011).
+- [Default language from control data](../../../docs/reference/services.md#default-language-from-control-data): lists British English without American English; direct host runs without `DM_LANG` crashed 2.5 s into boot at `main+0x10141ac` (PR #3147).
+- [Build anyway with matching shader tables](../../../docs/reference/packing.md#build-anyway-stops-on-an-unreadable-archive-despite-matching-shader-tables): an explicit damaged-package build still checks every registered shader table.
