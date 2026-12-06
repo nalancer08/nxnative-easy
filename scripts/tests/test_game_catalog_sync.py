@@ -100,6 +100,14 @@ class GameCatalogSync(unittest.TestCase):
         image=self.root/f'docs/images/{ID}.png';image.unlink();image.symlink_to(outside)
         with self.assertRaises(ValueError):sync.outputs(self.root,self.source())
 
+    def test_upstream_validation_limits_reach_catalog(self):
+        table=self.root/'dm/games/README.md'
+        original=table.read_text()
+        for note,status in [('1.0 (provisional Mac profile)','provisional'),('1.0 (Mac boot only)','boot')]:
+            table.write_text(original.rstrip()+' '+note+' |\n')
+            game=json.loads(sync.outputs(self.root)[sync.CATALOG])['games'][0]
+            self.assertEqual(game['validation'],status)
+
     def test_repository_catalog_is_current(self):
         self.assertEqual(sync.sync(ROOT),[])
         for name in ['README.md','README-es.md']:

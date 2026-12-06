@@ -968,6 +968,8 @@ struct GameCatalogView:View {
                                     ZStack(alignment:.bottomTrailing) {GameArtworkView(game:game);Image(systemName:"arrow.up.right").font(.system(size:12,weight:.semibold)).padding(8).background(.black.opacity(0.65),in:Circle()).padding(10)}.frame(height:144).clipped().clipShape(RoundedRectangle(cornerRadius:10))
                                     Text(game.consoleTitle).font(.system(size:11,weight:.semibold)).foregroundStyle(EasyDesign.muted)
                                     Text(game.name).font(.system(size:14,weight:.semibold)).foregroundStyle(EasyDesign.ink).lineLimit(2).frame(height:36,alignment:.topLeading)
+                                    if game.validation == "boot" {Text(model.text("Sólo arranque en Mac")).font(EasyDesign.metadata).foregroundStyle(.orange)}
+                                    else if game.validation == "provisional" {Text(model.text("Perfil provisional · probado en Mac")).font(EasyDesign.metadata).foregroundStyle(EasyDesign.muted)}
                                     if game.isSwitch2 {Label(model.text("Sólo Mac · Archivos extraídos o NUP"),systemImage:"desktopcomputer").font(EasyDesign.metadata).foregroundStyle(EasyDesign.muted)}
                                     else {Text(model.text("Versiones")+": "+game.versions.joined(separator:", ")).font(EasyDesign.metadata).foregroundStyle(EasyDesign.muted).lineLimit(1)}
                                 }.padding(.bottom,6).frame(maxWidth:.infinity,alignment:.leading)

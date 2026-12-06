@@ -341,6 +341,8 @@ class PackAppProgramsTsv(unittest.TestCase):
         for p in ('patched/main.patched.bin', 'patched/main.fixups.tsv', 'romfs/marker', 'msl/k.metallib', 'tables/shader_map.tsv', 'font/a.ttf',
                   'p6/patched/main.patched.bin', 'p6/patched/main.fixups.tsv', 'p6/romfs/data', 'p6/msl/k.metallib'):
             (tmp / p).write_bytes(b'x')
+        for fixups in tmp.glob('**/*.fixups.tsv'):
+            fixups.write_text('# BUILD_ID\t' + 'a' * 32 + '\n')
         args = types.SimpleNamespace(
             out=str(tmp / 'Vol9.app'), host=str(tmp / 'dmhost'), patched=str(tmp / 'patched'), romfs=str(tmp / 'romfs'),
             msl=str(tmp / 'msl'), tables=str(tmp / 'tables'), font=str(tmp / 'font'), title_id=f'{APP:016X}',

@@ -117,26 +117,26 @@ static int cache_clean_tests(NSString *root) {
     if (symlink(other.fileSystemRepresentation, link.fileSystemRepresentation)) { fprintf(stderr, "cache cleanup: symlink fixture failed (%s)\n", strerror(errno)); return 1; }
 
     int a, b, c, d;
-    NSSet<NSString *> *old = ga_claim(cache, &a), *want = [NSSet setWithObjects:@"gpuarchiver-old1", @"gpuarchiver-old2", nil];
-    EXPECT("cache cleanup: first copy snapshots only old directories", 1, a >= 0 && [old isEqualToSet:want]);
+    NSArray<NVNGPUArchiverFolder *> *old = nvn_gpuarchiver_claim(cache, &a);
+    EXPECT("cache cleanup: first copy snapshots only old directories", 1, a >= 0 && old.count == 2);
     NSString *late = [cache stringByAppendingPathComponent:@"gpuarchiver-late"];
     EXPECT("cache cleanup: post-snapshot directory created", 1, [NSFileManager.defaultManager createDirectoryAtPath:late withIntermediateDirectories:NO attributes:nil error:nil]);
-    EXPECT("cache cleanup: second copy takes shared lock and snapshots none", 1, ga_claim(cache, &b) == nil && b >= 0);
+    EXPECT("cache cleanup: second copy takes shared lock and snapshots none", 1, nvn_gpuarchiver_claim(cache, &b) == nil && b >= 0);
     close(a);
-    EXPECT("cache cleanup: third copy keeps live second copy's folders", 1, ga_claim(cache, &c) == nil && c >= 0);
+    EXPECT("cache cleanup: third copy keeps live second copy's folders", 1, nvn_gpuarchiver_claim(cache, &c) == nil && c >= 0);
     close(b); close(c);
-    NSSet<NSString *> *again = ga_claim(cache, &d);
+    NSArray<NVNGPUArchiverFolder *> *again = nvn_gpuarchiver_claim(cache, &d);
     EXPECT("cache cleanup: a later copy sees old and late directories", 3, again.count);
     close(d);
 
-    EXPECT("cache cleanup: removes only snapshotted directories", 2, ga_remove(cache, old));
+    EXPECT("cache cleanup: removes only snapshotted directories", 2, nvn_gpuarchiver_remove(cache, old));
     struct stat st;
-    EXPECT("cache cleanup: old directory removed", 0, lstat(old1.fileSystemRepresentation, &st) == 0);
+    EXPECT("cache cleanup: old directory removed", 0, lstat(old1.fileSystemRepresentation, &st) == 0 || lstat(old2.fileSystemRepresentation, &st) == 0);
     EXPECT("cache cleanup: unrelated directory retained", 1, [NSFileManager.defaultManager fileExistsAtPath:other_file]);
     EXPECT("cache cleanup: matching regular file retained", 1, [NSFileManager.defaultManager fileExistsAtPath:file]);
     EXPECT("cache cleanup: matching symlink retained", 1, lstat(link.fileSystemRepresentation, &st) == 0 && S_ISLNK(st.st_mode));
     EXPECT("cache cleanup: directory created after snapshot retained", 1, [NSFileManager.defaultManager fileExistsAtPath:late]);
-    EXPECT("cache cleanup: no folder means no lock", 1, ga_claim(nil, &d) == nil && d < 0);
+    EXPECT("cache cleanup: no folder means no lock", 1, nvn_gpuarchiver_claim(nil, &d) == nil && d < 0);
     printf("t_pso_prewarm cache cleanup: %d checks, %d failed\n", checks, failed);
     return failed != 0;
 }
