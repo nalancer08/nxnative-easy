@@ -1,3 +1,113 @@
-# Upstream review resolved
+# Pending upstream review
 
-Original main through `d777f0a340e87f3d87ebd8905f2a99b9ba497134` is incorporated by the reviewed 2026-11-07 integration. See [the review](upstream-reviews/2026-11-07.md) for 47 commits, retained Easy policies and validation/release gates. Supported catalog: 148 standalone applications. Draft proposals and unmerged original PRs do not establish support.
+Pinned head: `72bec7ba4452348df4d7b6177114a7c511e7905d`.
+
+Manual conflict resolution required. No engine changes are staged in this proposal. Conflicts: .github/workflows/tests.yml, README.md, dm/games/040012F028BC2000/patches.py, dm/gfx/tests/t_pso_prewarm.m, dm/host/tests/Makefile, dm/host/tests/t_save_sync.c, dm/ios/Sources/DmGamepad.m, dm/mac/pack_app.py, dm/tools/tests/test_nsp_mac_app.py, docs/settings.md
+
+```text
+72bec7ba4 game: port Dungeons of Dreadrock - The Dead King's Secret
+f15d0f2b9 games: default Tony Hawk's Pro Skater 3 + 4 to 60 fps
+31c4b2020 gfx/nvn: flush aliases only where a relaxed draw pass touches aliased writes
+4ebc66d8b gui/cheats: show and copy the game's build ID in NxNative.app and Mac host
+5c88cf9a6 game: port Tony Hawk's Pro Skater 3 + 4
+2aa4c1ecc nvn/texture: share shorter mip chains of uncompressed colour textures (PR #3821)
+e5bbf028f gfx/nvn: log runtime shader-map upscaler key count in DM_UPSCALER banner
+08bc51d23 packing/shader_split: read loose .nvn program files (PR #2669)
+7cffd9666 host/front_mac: DM_SCREEN picks the screen the window opens on (#3230)
+0b88bef31 games/04009570209F8000: add Hogwarts Legacy (Switch 2) profile and general fixes
+7479b1d38 tools/prewarm: import inbox seed lists
+3e59c1665 tools/prewarm: import inbox seed lists
+8d9be6a6f gui/mac: end update sheet before terminating for relaunch
+2d953578b packing/trinity: sync Scarlet and Violet movement at 60 fps
+70ff81975 gui/mac: fix top-right update button toolbar layout and startup check
+c9b656d46 game: port Hollow Knight: Silksong for Switch 2
+19d782eee host/audio: complete virtual output discovery and polling open
+55a250568 chain/split: read Unity Switch 2 shader programs
+3e15eba34 packing/nup: read LZ4B codec 2 extents
+a474d884e game: Pokémon Legends: Z-A records Switch 2 Edition validation
+f0c66cb18 host/lan: pair discovery peers that share a LocalCommunicationId (#3815)
+be4c5dc1c tools/tests: isolate disposable regress test repo from global gitignore
+e230a129a tools/unity_fps: support Unity 2022.3 offset icall tables and enable 60 fps on Dungeons 4
+fbc16fb60 game: port Devil May Cry 5
+b8a8382f1 gui/mac: add in-app self-update from GitHub Releases with DMG fallback
+19fc0b20e games/dungeons4: add Dungeons 4 profile and allow narrow/unscaled loads in padded tail calls
+f219bf758 gui/mac: share last_build.json across CLI/GUI, prompt for source on Rebuild, and add Rebuild All
+12c5b2626 ios/input: add in-game Touch controls customization menu
+ee1b9860c gui/mac: bundle build files in NxNative.app and update gui-release triggers
+eaa6f5c32 tools/rewriter: order HAL Basil BaseSystem before Info setup
+64e919d5e host/ldn: resolve AutoLocalCommunicationId from control.nacp (#3807)
+ff30f4088 ci/tests: isolate OutputStream reclaim signal assertions
+1d4838df8 tools/prewarm: import inbox seed lists
+55890106b tools/ci: skip pre-push checks for pso_manifest.tsv.gz
+1d74ab7d6 nvn/mtl: skip trimmed bases in prediction and cap GPU clock keeper
+abf383b4a game/0100A7C01B792000: guard null player controller on lobby disconnect (PR #3779)
+8efc673d2 game: port Resident Evil 7 Biohazard Gold Edition
+da89e4388 gui/mac: give the GUI the privacy strings of the games it starts (PR #3802)
+c718f7ea7 nvn/memory: tighten iOS prewarm reserve and critical-pressure eviction
+3ffac5712 ci/tests: fix portable Linux tool test bucket and t_audio_device race
+ba97cd07c host/input: map non-Nintendo face buttons by Xbox letters (DM_PAD_LETTERS)
+c1ee242c0 game: port Xenoblade Chronicles 3 Switch 2 Edition 3.0.0
+d129e2515 chain/feedback: read NVN2 single-buffer capture layouts
+1285f45dc packing/probe: mount staged DLC in address-region checks
+14d55c16a packing/nup: recover a program's unindexed RomFS
+95029698f ci/workflows: speed up tests, lint-c, and gui-release without reducing coverage
+82d2c79fb docs/readme: list Native Tactics as a community front end
+d2f9ddea9 host/oodle: silence Oodle default printf plugin in tool mode
+24eace2cd gfx/chain: order device memory on LDSM subgroup barriers
+e5dc59d87 docs/threads: clarify #872 ArbitrateLock 0x40000000 snapshot misread
+622f58fea chain/ampere: support 64-bit I2F non-register sources and unbounded shadow registers (PR #3789)
+35307a05b host/fpslock: support FromSoftware CSFlipper frame-time table and enable 60 fps on Elden Ring
+cc72698b0 tools/nro_collect: collect dictionary-compressed .nro.zs modules
+5479748de docs/ocarina: record b0c7928b8 all-inline fail and #2909 A/B
+fb830dc35 games/010062E01FE0C000: keep PoseManager mutex_A held across main_cv signal and enqueue threshold
+7e6c9c2b9 packing/prewarm: export descriptors directly and cache metal-tt batches
+2f40dd1a8 docs/ocarina: record #3790 M1 Air Crater hang on efdac60a0a3c
+7f791a841 game: port ELDEN RING Tarnished Edition 1.0.1
+a87b321e9 docs/readme: list Cartouche, nxCompile, nxLaunch and Console as community front ends
+efdac60a0 gfx/chain: copy 2-entry raw cache refs to helper locals on entry (G13/G14)
+b34fd0980 nvn/pso: default dm_sparse_off to true in archives and prewarm keys
+e602e5cf0 tools/prewarm: import inbox seed lists
+da369ef9a game/fps: default the Ezio Collection's tested programs to 60 fps
+4a1d37560 game: port Assassin's Creed The Ezio Collection 1.3
+4f360a5ee tools/tests: disable MSBuild build servers in parallel test runs
+aeabaa757 game: Dicevaders defaults to 60 fps
+b4e003303 tools/decomp: share zstd and lz4 block decompression helpers
+ca2bfd1ef game: Dicevaders 1.0.1 profile
+fc1f242ea game: default StarVaders to 60 fps
+05bdd9ef3 game: The Wolf Among Us Remastered 1.0.1 port
+5ea7fdd9d game: port StarVaders 1.0.3
+e9a107d7c game: port Sayonara Wild Hearts 1.3.3
+c6523f335 game/shaders: port Tears of the Kingdom Switch 2 Edition 1.4.3 and read bare roulibr networks
+9ad6b1e9c host/cheats: follow a front end's toggles while the game runs (#3732)
+f2c233c1b tools/tbdr: share pass-dump parsing across tbdr scripts (PR #3518)
+19db5937b game: record Tales of Eternia Remastered Mac verification
+272ebd991 game: default DREDGE to 60 fps
+c90e6483c game: port DREDGE 1.5.3
+d15dcbfa6 gfx/tests: guard stencil shader lookup before pipeline creation
+32c222791 host/tests: isolate save sync launcher calls before forking
+83ab6824c gfx/tests: compare uniform uploads with their staging bytes
+e1296b069 chain/compute: outline the loop guard's atomic abort read
+7c00eae1f games/ocarina: keep Vert+ per view with LRU and shade menus to edges (PR #3769)
+514388849 nvn/textures: restore stencil on every selected component
+8c7df14ba tools: recover from poisoned xcrun_db Metal toolchain cache
+a7d0850fb host/memory: back giant module .bss with guest files
+c146b8edd game: keep JUMP FORCE combat at normal speed at 60 FPS
+a43533b04 tools/prewarm: import inbox seed lists
+3aa687c23 game: default JUMP FORCE to 60 FPS
+1005f7ef3 host/nfc: auto-lift virtual amiibo taps and enforce Horizon Mount state
+fdb99ccd9 game: port JUMP FORCE Deluxe Edition 1.08
+e110976e7 nvn: order vertex-stage writes after earlier draws in a pass (PR #3758)
+cde91746e gfx/tests: update pso_pad references after sparse_off addition
+0dd4ba257 gfx/shaders: fail closed on mid-build cache reset and harden network FS
+625606ffe mac/gui: update prewarm list and set upload from GUI (#3756)
+9e426a379 packing: read 64-bit free space via statfs64 on macOS
+d589b0f25 mac/pack_app: read signed data bundles directly without Resources symlinks (PR #3765)
+82bf71f7a nvn/shaders: fix bindless family flicker and optimize tessellation, sparse storage, and mid-pass copies
+b2961806a host/uemalloc: separate delayed-free rings by size class (PR #3761)
+32f246a63 host/audio: re-signal AudioOut event while buffers remain (PR #3760)
+100a5f2fe mac/gui: queue builds and rebuilds
+3d7cb5c09 game/040012F028BC2000: rename MAIN_501 helper in patches.py
+a886c5a19 packing/work: keep shader scratch and in-flight staging off exFAT drives
+```
+
+Follow docs/agents/07-upstream-maintenance.md before integrating. This workflow never advances integrated_head, bumps releases, signs, installs or merges the PR.
