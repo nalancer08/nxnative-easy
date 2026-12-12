@@ -1,3 +1,319 @@
-# Upstream review resolved
+# Pending upstream review
 
-Original main through `d777f0a340e87f3d87ebd8905f2a99b9ba497134` is incorporated by the reviewed 2026-11-07 integration. See [the review](upstream-reviews/2026-11-07.md) for 47 commits, retained Easy policies and validation/release gates. Supported catalog: 148 standalone applications. Draft proposals and unmerged original PRs do not establish support.
+Pinned head: `17ec7e55ba41df0605f72a328758fdaf6420946e`.
+
+Manual conflict resolution required. No engine changes are staged in this proposal. Conflicts: .github/workflows/tests.yml, README.md, dm/games/040012F028BC2000/patches.py, dm/gfx/tests/t_cpu_tex.m, dm/gfx/tests/t_feedback.m, dm/gfx/tests/t_pool_chunks.m, dm/gfx/tests/t_pso_prewarm.m, dm/gfx/tests/t_vk_cmds.m, dm/host/tests/Makefile, dm/host/tests/t_save_sync.c, dm/ios/Sources/DmGamepad.m, dm/ios/tests/launcher_storage_check.swift, dm/mac/launcher.c, dm/mac/pack_app.py, dm/tools/tests/test_nsp_mac_app.py, docs/settings.md, scripts/build_ipa_from_nsp.py
+
+```text
+17ec7e55b gui/packer: fix rebuild identity, cheats alignment, history, and log loading
+77cc0da9a gfx/tests: add t_wt_fallback storage-coherence test for staged WriteTexels
+2e0a6ac09 host/hid: record DM_REC sticks at the controller's full resolution
+fce34ab30 game: port TetherGeist 1.0.8
+206a4629e game: The Rise of the Golden Idol reaches the first investigation
+9d6d67e0b game: port Timespinner 1.0.2
+d319060bc packing/nup: recognize WebP icons in NUP metadata
+a7df3fda8 game: Ultimate Chicken Horse reaches the Treehouse on Mac
+2d0ac6807 game: port Bravely Default Flying Fairy HD Remaster
+e8d2567d3 gfx/nvn: snapshot read-only compute storage buffers at submit
+dc7767481 gfx/nvn: respect DLSS network output resolution inside larger output textures
+7c7acea63 game: default Another Code: Recollection to 60 fps
+89abe9785 game: Another Code: Recollection reaches gameplay on Mac
+0a87362ea game: port Animal Crossing New Horizons Switch 2 Edition
+3476fc03a packing/pso: scale per-group failure cap and propagate bad shaders within a batch
+3d60c907d packing: keep portable path separators in pak, shader, and Frostbite discovery (PR #3985)
+2ec35923b packing/tools: avoid unnecessary symlinks and handle OSError on dead Oodle pipes (#3987)
+bc740a8d1 game: TETRIS THE ABSOLUTE THE GRAND MASTER 2 PLUS runs on Mac
+36c341dbb tools/game: split DM_GAMES_DIR with os.pathsep (#3986)
+13a2263e7 gfx/shaders: handle Ampere GPR BMOV 0x355/0x356 and enable Oblivion Remastered 60 fps
+5566510f2 host/mac: allow binding Shift, Control and Option in DM_KEYMAP
+de8c1a300 nvn/mtl: keep addressed pools unwired during texture uploads until gmem_map is active
+dffdfaa32 game: enable 60 fps for Alba by default
+314d692b3 game: port 16 ACA NEOGEO Metal Slug and King of Fighters titles
+2fa144842 game: port Alba: A Wildlife Adventure 1.2.3
+56cb4558b game: port FEZ 1.0.2
+37002f90a game: port The Elder Scrolls IV: Oblivion Remastered 0.1
+d57e0eb98 gfx/tests: index tile_case background pipeline from g_fb_tp_n in t_feedback
+4cc2c543a ios/tests: exclude x86_64 simulator slice in DuoHarness project.yml
+b09ac674c ios/tests: include hle.h in DuoHarnessTests for dm_audio_muted (#3974)
+c7f1b13f7 gfx/nvn: emit 16-byte counter reports for ReportValue and pre-work timestamps
+2f4fb43ec game: port Mario Kart 8 Deluxe (Switch 2) 4.0.1
+f83604179 game/01007E301AA90000: start Professor Layton handheld for touch input
+2ddf9f2a6 game: port Lorelei and the Laser Eyes 1.1.0
+f456b581b game: port A Short Hike 1.9.21.1
+99b27580b gfx/nvn: keep guest storage coherent on staged WriteTexels via RW vm_remap alias
+a7963b2c4 game: port Pokémon Scarlet – Nintendo Switch 2 Edition 4.0.0
+f1262fc60 chain/feedback: decode packed-attribute NVN2 transform feedback tables
+1f8ec1fb6 host/sf: serve offline bt and btm:u sessions for statically linked BLE
+70d0d9000 rewriter/idtech: fix DOOM (2016) adaptive game clock slowdown
+8331f577e game: port Neon White 1.0.2
+32cbf3888 game: default Death's Door to 60 fps
+6b2e79823 game: port Death's Door 1.1.6a
+b6652858c host/audio: add live Mute Sound toggle with persistence (#3963)
+6a9292e29 game: port Atari 50: The Anniversary Celebration 1.0.11
+eb51f380a game: port The Adventures of Elliot: The Millennium Tales
+0a2510eea packing/pso: speed up offline isolation and cross-batch bad-shader handling
+43ff3b790 game: port DELTARUNE Switch 2 update v655360
+8f68e274c chain/rt: skip unsupported RT libraries in full shader builds
+98b2020c1 game: port Chicory: A Colorful Tale 1.0.4
+e4c9f59c8 game: port Into The Breach 1.2.88
+aa2f6ea95 game: port Pokémon Legends: Z-A – Nintendo Switch 2 Edition 2.0.2
+823a861f9 chain/feedback: read NVN2 multi-buffer capture layouts
+af0a0456d nvn/dlss: preserve temporal scalers across unsupported scales
+90f41b7e5 tools/gui: protect build folders, anchor DM_SAVE, and scan library async
+7d6e8c554 games/sonic-mania: register update 1.04
+3dd40f2d8 game: port Suika Game Planet 1.0.2
+0d784f024 gfx/chain: order device memory on dmsh_tg_fence
+ed1830fc5 gfx/nvn: segment sparse virtual pools and bound residency on 16 GB Macs
+00248bb2e game/packing: port Breath of the Wild Switch 2 Edition 1.9.0
+9751ca41a nvn/mtl: allow CPU-visible targets and open queries in 8-way face-merge
+deeec4026 game: port PICROSS S CAPCOM CLASSICS edition
+d6731cbe0 game: port Jack Jeanne
+71cb86aae nvn/prewarm: bound live same-pair grouping to per-file windows (#3561)
+54a9fac63 tools/prewarm: import inbox seed lists
+f1600c814 gfx/nvn: support three-component RGB8 / RGB16 / RGB32 textures
+61b000a36 gfx/nvn: bypass CAMetalDisplayLink for plain 60/30 fps in ProMotion fullscreen
+e9e6bac19 game: port River City: Rival Showdown
+9f198fbda games: port The House in Fata Morgana
+b7714b5b9 tools/ue_cvar: match UE 5.5/5.6 cvar constructors and default Layton to 60 fps
+89e9a851b gfx/vk: complete empty and idle buffer-only submits on the host
+5393d8f83 chain: port Unrailed 2: Back on Track
+9edbcfc77 game: port Professor Layton and the New World of Steam
+15e9356f2 chain/hmma: unroll HMMA_BODY's two-trip rounding loops (#3939)
+b9be94f7b host/thread: inherit creator FPCR and FPSR in CreateThread
+e3e5cf719 docs/unavowed: record the tutorial frame-rate investigation
+cc17d58dc game: Undertale defaults to 60 fps
+9ffc128ff packing/pso: run compiler scratch locally when --work is on SMB or exFAT
+c0e1cb61e gfx/nvn: stage sub-region WriteTexels directly and default bounded depth snapshots on
+88d12e931 game: default Xuan Yuan Sword 7 to 60 fps
+d22fa9940 game: port Undertale
+4050c9168 game: port Unavowed
+159830b0f game: add art of rally 1.1.9
+4b76460a3 game: port Xuan Yuan Sword 7
+93078e206 game: port Suika Game
+6390cfb0c game: add River City Girls 2 update 1.1.2
+a54564762 tools/prewarm: import inbox seed lists
+944ee84a4 host/chat: take local camera mode event and mode query (PR #3923)
+799c0493f game: port eFootball Kick-Off!
+7fa0cf6dd host/memory: size Monolith 60 GB allocator at run time
+a0607bc56 host/tests: add watchdog and fail-fast checks in t_net
+d273033b1 host/net: support IPPROTO_IP options on offline local UDP sockets (PR #3888)
+79c22ce40 host: ignore sa_len on socket addresses and end the guest on svcExitProcess (PR #3919)
+1764ad33f rewriter/idtech: allow 60 fps during DOOM's adaptive gameplay
+aa0c753c5 host/switch2: clear factory shipping mode via console BLE init (PR #3917)
+7756ba539 gfx/xlate: coalesce masked dynamic, sibling-guarded, and zero-carry raw loads
+bb6e5fc1b chain: port DOOM (2016)
+6774c8c76 nvn/mtl: log registered view levels in DM_NVN_TEXINFO and DM_NVN_TREG_ID
+a0a78b9aa tools/nvdisasm_shader: disassemble one built shader with nvdisasm (PR #3480)
+214c9ccbe nvn/owner: index the ghost table by object (PR #3856)
+dc08ad16a gfx/metal: remove unused Metal offscreen prototype (PR #3517)
+0bbbbdc8c game: port Langrisser I & II
+286ff7bb6 game/rogue-legacy: prewarm list, smoke route and a longer Mac test
+9215a6dda tools/engine_patches: enable recursive mutex on Monolith ml::Memory::Region
+28d5c3935 game: port Xuan Yuan Sword: Mists Beyond the Mountains
+d41471751 games/01001F5010DFA000: document capture demo teardown root cause and 1.0.0 match
+42fe51ed3 gfx/nvn: preserve packed D24S8 texture readbacks
+4558d6a95 host/net: take SOCK_NONBLOCK and SOCK_CLOEXEC in offline socket type
+d6358da37 packing: cut non-square app icons to their centre square
+82027d66b packing: detect native arm64 before querying hw.optional.arm64 sysctl
+906da771e tools/prewarm: import inbox seed lists
+b005d99b8 games/0400A58024718000: port Resident Evil Requiem and support KPKA feature 0x40
+cc0b27978 games/0100BDE00862A000: keep Mario Tennis Aces at 60 fps on Adventure map
+d70a4b723 gfx/nvn: anti-alias frame generation pyramid and coarsest search
+6c602ce0d packing: pack RomFS mod folders into the iOS app (--romfs-overlay)
+972f59a95 nvn/present: bound multi-tick display-link holds by counted ticks
+d89b24ff5 game: add Mario Tennis Aces 3.1.1
+0da66bdbc nvn/present: use actual display-link tick period on slower screens
+5f0c79dd1 nvn/mtl: serialize present_now commits and g_snap_res updates under g_res_commit_mu
+812724799 games/01002FF008C24000: add Ring Fit Adventure Mac boot profile
+eb172e6ea game: add Cubic Cosmos 1.3
+2f9199ff7 tools/prewarm: import inbox seed lists
+5eefbfb01 nvn/present: accept 120 fps without an engine limiter in display mode (PR #3899)
+cf020d782 gfx/xlate: fold float self-comparisons to isnan under Metal relaxed math
+90a49f5ca game: add Touhou Mystia's Izakaya 1.0.2
+f8a045a7f games/040091C0232EE000: add Persona 3 Reload (Switch 2) profile and UE4/NVN2 fixes
+d0cdc7ab7 host/bigstack: mark the trampoline's fall-through labels .alt_entry (PR #3895)
+0cc86fc1c games/payday2: default to 60 fps
+12809b7d0 games/it-takes-two: register the Switch 1.0.5 update
+1d7db133d host/input: support Switch 2 GL/GR back buttons in DM_PAD_MAP on Mac and iOS
+581c73cc4 gfx/nvn: specialize dm_bz_fc and dm_rop_fc per pipeline
+f2b1d20fc tools/rewriter: round gsys ModelResource command pool request to pool size
+4a81ca761 games/payday2: add the Switch 1.1.0 Mac profile
+e5bb1d95c nvn/mtl: coalesce rt_mirror slices and batch drain into one barrier
+012d655b4 gfx/tests: update stale Metal assertions in t_cpu_tex and t_pool_chunks
+f94246430 nvn/mtl: keep disjoint subresource clears queued and batch rt_mirror writes
+93a963b19 chain/shaders: match gl_ViewportMask for SPIRV-Cross BuiltInViewportMaskNV
+01e621b01 nvn/tex: clear GPU-written spans on explicit CPU texture writes
+e47ab9002 host/fps: support 60 fps in EA SPORTS FC 25
+c027dcd1e nvn/tess: resolve NVN2 hull and domain tessellation mode at draw time (#3864)
+39564c6c3 game/fc25: port EA SPORTS FC 25 update 1.7e.e73a
+e7946ec1f chain/shaders: fold c[1] literals and block-local temps in FirstStoreHoist
+0ada6d394 tools/prewarm: import inbox seed lists
+d1335ac02 host/oe: report Switch 2 TV tier as default display resolution
+ebe6f91ac game/gloomhaven: default to 60 fps through Unity
+e44161e5c chain/split: match Super Evil Megacorp PAK2 v1.1 header before dispatching
+e284d8bb5 gfx/xlate: coalesce Ampere bindless-CB raw loads sharing an SSA handle (#3872)
+a01963a93 game/gloomhaven: add Switch 1.0.7.0 profile
+7f7fb66ec nvn/dlss: support output-size motion vectors in MetalFX
+fdf4416bd chain/mesh: fold constant subgroup shuffles and drop mesh_subgroup_noinline
+ea1391a76 host/fps: fix Unity 6 NVN single-vblank pacing and fallback vsync timer
+69b12c216 game/ninjago: target 60 fps with display pacing
+38d819278 game/ninjago: add Switch 1.0.2 profile
+be3c24bff host/crash: symbolize return addresses with ra - 1
+8468c5e86 game/rogue-legacy-2: add Switch profile
+4dfac03ae game: port Rogue Legacy 1.0.1
+4dd94fc54 docs/images: remove 148 unreferenced screenshots left after gallery retirement
+02f11e54d game/towerfall: add Switch profile
+2bdff9d7f game: port SONIC PICO PARK 1.0.1a
+5fd5bffad tools/prewarm: import inbox seed lists
+119423a89 gfx/tools: update SPIRV-Cross to upstream 41c2648c (#3842)
+c3fb27969 gfx/nvn: avoid retired buffer-texture churn and patch TextureBuffer pools
+d8927075c game/limbo: port LIMBO 1.0.3
+14794eac6 gfx/nvn: coalesce multi-slice full-level clear_tex into one layered pass
+c06104cf8 game: add The Stanley Parable Ultra Deluxe 1.10
+2ddb9089e gfx/nvn: fix DM_NVN_GPUPROF mid-frame clipping, 2,048-encoder cap, and MIN filter
+e8b5afa9c game: enable 60 fps in EA SPORTS FC 26
+f4392c29f nvn/sparse: binary-search virtual pools and avoid false RT color-alias splits (#3835)
+e0f51018d nvn: drop ignored return qualifiers and keep gml const (PR #3852)
+a6f744216 game/040012F028BC2000: drop mismatched nspbox NUP workarounds (PR #3847)
+d0037913e game: port EA SPORTS FC 26
+6713c1c61 games/stellar-blade: add Mac development port
+f8a2d239d host,gfx: drop six unreferenced static functions (PR #3850)
+8451b7d6c game: enable 60 fps in Atelier Yumia
+712ad3bba vulkan/tests: expect D24 UNORM depth readback in t_vk_cmds
+1b7ed3308 vulkan/shaders: compile uncached SPIR-V shaders at runtime
+945d729ba game: My Time at Sandrock defaults to 60 fps
+2420659c9 games/deep-rock-survivor: add Switch port with 60 fps pacing
+d4fb5c4bc game: port My Time at Sandrock
+9967dc737 game: port Atelier Yumia
+5930e18bf tools/prewarm: import inbox seed lists
+cb2785a22 tools/prewarm: accept both v1 and v2 filtered headers in Code.gs
+59d6e87a4 packing/prewarm: diff uploads against GitHub manifest and bump to v2
+9cc58875f tools/prewarm: import and push manifests for unprofiled games
+2ee675e7e game: default Switch 2 Skyrim to native 60 fps
+c9c4ba8cc game: port OPUS: The Day We Found Earth
+aaf55f166 tools/prewarm: import inbox seed lists
+ce0df28a5 gui/discovery: walk duplicate top-level library roots once
+12e5cb082 gui/queue: distinguish implicit Mac builds by normalized app name
+c8c2bfe53 game: port Skyrim Anniversary Edition for Switch 2
+7868c2d98 mac/pack_app: bundle nso.py and xlate sources in runtime shader compiler
+4dce0efa9 game: port R-Type Tactics I • II Cosmos
+8b9db21b1 nvn/ndve: support rouleau_resource-legacy movie network (PR #3795)
+dd2f87fe8 gui/saves: parse host .users bitmask registry and decouple folder scan
+dc46fb882 gui/saves: resolve active DM_SAVE and back up .size records
+4c65ddee2 games/ocarina: serialize Vert+ projection LRU table across threads (#3827)
+be018e408 game: port LEGO Voyagers
+4fa099400 game: port MARVEL Cosmic Invasion
+95afbb6ae game: port Castlevania Dominus Collection
+581e6f8be tools/engine_patches: batch KTGL parallel CInflateTask dispatch (#3833)
+333c29667 games: default Tony Hawk's Pro Skater 1 + 2 to 60 fps
+6a9f64439 game: port Kunitsu-Gami: Path of the Goddess (Switch 2)
+9e15b0cd4 game: port Tony Hawk's Pro Skater 1 + 2
+ff041591a ios/audio: default AVAudioSession to stereo and request it explicitly (#3826)
+a724b12da ios/input: unify 2D/3D touch layouts and match solo D-pad size to left stick
+3342f9a4e rewriter/fps: support runtime 30/60 toggle for fps_60 MATCH_CUTS
+72bec7ba4 game: port Dungeons of Dreadrock - The Dead King's Secret
+f15d0f2b9 games: default Tony Hawk's Pro Skater 3 + 4 to 60 fps
+31c4b2020 gfx/nvn: flush aliases only where a relaxed draw pass touches aliased writes
+4ebc66d8b gui/cheats: show and copy the game's build ID in NxNative.app and Mac host
+5c88cf9a6 game: port Tony Hawk's Pro Skater 3 + 4
+2aa4c1ecc nvn/texture: share shorter mip chains of uncompressed colour textures (PR #3821)
+e5bbf028f gfx/nvn: log runtime shader-map upscaler key count in DM_UPSCALER banner
+08bc51d23 packing/shader_split: read loose .nvn program files (PR #2669)
+7cffd9666 host/front_mac: DM_SCREEN picks the screen the window opens on (#3230)
+0b88bef31 games/04009570209F8000: add Hogwarts Legacy (Switch 2) profile and general fixes
+7479b1d38 tools/prewarm: import inbox seed lists
+3e59c1665 tools/prewarm: import inbox seed lists
+8d9be6a6f gui/mac: end update sheet before terminating for relaunch
+2d953578b packing/trinity: sync Scarlet and Violet movement at 60 fps
+70ff81975 gui/mac: fix top-right update button toolbar layout and startup check
+c9b656d46 game: port Hollow Knight: Silksong for Switch 2
+19d782eee host/audio: complete virtual output discovery and polling open
+55a250568 chain/split: read Unity Switch 2 shader programs
+3e15eba34 packing/nup: read LZ4B codec 2 extents
+a474d884e game: Pokémon Legends: Z-A records Switch 2 Edition validation
+f0c66cb18 host/lan: pair discovery peers that share a LocalCommunicationId (#3815)
+be4c5dc1c tools/tests: isolate disposable regress test repo from global gitignore
+e230a129a tools/unity_fps: support Unity 2022.3 offset icall tables and enable 60 fps on Dungeons 4
+fbc16fb60 game: port Devil May Cry 5
+b8a8382f1 gui/mac: add in-app self-update from GitHub Releases with DMG fallback
+19fc0b20e games/dungeons4: add Dungeons 4 profile and allow narrow/unscaled loads in padded tail calls
+f219bf758 gui/mac: share last_build.json across CLI/GUI, prompt for source on Rebuild, and add Rebuild All
+12c5b2626 ios/input: add in-game Touch controls customization menu
+ee1b9860c gui/mac: bundle build files in NxNative.app and update gui-release triggers
+eaa6f5c32 tools/rewriter: order HAL Basil BaseSystem before Info setup
+64e919d5e host/ldn: resolve AutoLocalCommunicationId from control.nacp (#3807)
+ff30f4088 ci/tests: isolate OutputStream reclaim signal assertions
+1d4838df8 tools/prewarm: import inbox seed lists
+55890106b tools/ci: skip pre-push checks for pso_manifest.tsv.gz
+1d74ab7d6 nvn/mtl: skip trimmed bases in prediction and cap GPU clock keeper
+abf383b4a game/0100A7C01B792000: guard null player controller on lobby disconnect (PR #3779)
+8efc673d2 game: port Resident Evil 7 Biohazard Gold Edition
+da89e4388 gui/mac: give the GUI the privacy strings of the games it starts (PR #3802)
+c718f7ea7 nvn/memory: tighten iOS prewarm reserve and critical-pressure eviction
+3ffac5712 ci/tests: fix portable Linux tool test bucket and t_audio_device race
+ba97cd07c host/input: map non-Nintendo face buttons by Xbox letters (DM_PAD_LETTERS)
+c1ee242c0 game: port Xenoblade Chronicles 3 Switch 2 Edition 3.0.0
+d129e2515 chain/feedback: read NVN2 single-buffer capture layouts
+1285f45dc packing/probe: mount staged DLC in address-region checks
+14d55c16a packing/nup: recover a program's unindexed RomFS
+95029698f ci/workflows: speed up tests, lint-c, and gui-release without reducing coverage
+82d2c79fb docs/readme: list Native Tactics as a community front end
+d2f9ddea9 host/oodle: silence Oodle default printf plugin in tool mode
+24eace2cd gfx/chain: order device memory on LDSM subgroup barriers
+e5dc59d87 docs/threads: clarify #872 ArbitrateLock 0x40000000 snapshot misread
+622f58fea chain/ampere: support 64-bit I2F non-register sources and unbounded shadow registers (PR #3789)
+35307a05b host/fpslock: support FromSoftware CSFlipper frame-time table and enable 60 fps on Elden Ring
+cc72698b0 tools/nro_collect: collect dictionary-compressed .nro.zs modules
+5479748de docs/ocarina: record b0c7928b8 all-inline fail and #2909 A/B
+fb830dc35 games/010062E01FE0C000: keep PoseManager mutex_A held across main_cv signal and enqueue threshold
+7e6c9c2b9 packing/prewarm: export descriptors directly and cache metal-tt batches
+2f40dd1a8 docs/ocarina: record #3790 M1 Air Crater hang on efdac60a0a3c
+7f791a841 game: port ELDEN RING Tarnished Edition 1.0.1
+a87b321e9 docs/readme: list Cartouche, nxCompile, nxLaunch and Console as community front ends
+efdac60a0 gfx/chain: copy 2-entry raw cache refs to helper locals on entry (G13/G14)
+b34fd0980 nvn/pso: default dm_sparse_off to true in archives and prewarm keys
+e602e5cf0 tools/prewarm: import inbox seed lists
+da369ef9a game/fps: default the Ezio Collection's tested programs to 60 fps
+4a1d37560 game: port Assassin's Creed The Ezio Collection 1.3
+4f360a5ee tools/tests: disable MSBuild build servers in parallel test runs
+aeabaa757 game: Dicevaders defaults to 60 fps
+b4e003303 tools/decomp: share zstd and lz4 block decompression helpers
+ca2bfd1ef game: Dicevaders 1.0.1 profile
+fc1f242ea game: default StarVaders to 60 fps
+05bdd9ef3 game: The Wolf Among Us Remastered 1.0.1 port
+5ea7fdd9d game: port StarVaders 1.0.3
+e9a107d7c game: port Sayonara Wild Hearts 1.3.3
+c6523f335 game/shaders: port Tears of the Kingdom Switch 2 Edition 1.4.3 and read bare roulibr networks
+9ad6b1e9c host/cheats: follow a front end's toggles while the game runs (#3732)
+f2c233c1b tools/tbdr: share pass-dump parsing across tbdr scripts (PR #3518)
+19db5937b game: record Tales of Eternia Remastered Mac verification
+272ebd991 game: default DREDGE to 60 fps
+c90e6483c game: port DREDGE 1.5.3
+d15dcbfa6 gfx/tests: guard stencil shader lookup before pipeline creation
+32c222791 host/tests: isolate save sync launcher calls before forking
+83ab6824c gfx/tests: compare uniform uploads with their staging bytes
+e1296b069 chain/compute: outline the loop guard's atomic abort read
+7c00eae1f games/ocarina: keep Vert+ per view with LRU and shade menus to edges (PR #3769)
+514388849 nvn/textures: restore stencil on every selected component
+8c7df14ba tools: recover from poisoned xcrun_db Metal toolchain cache
+a7d0850fb host/memory: back giant module .bss with guest files
+c146b8edd game: keep JUMP FORCE combat at normal speed at 60 FPS
+a43533b04 tools/prewarm: import inbox seed lists
+3aa687c23 game: default JUMP FORCE to 60 FPS
+1005f7ef3 host/nfc: auto-lift virtual amiibo taps and enforce Horizon Mount state
+fdb99ccd9 game: port JUMP FORCE Deluxe Edition 1.08
+e110976e7 nvn: order vertex-stage writes after earlier draws in a pass (PR #3758)
+cde91746e gfx/tests: update pso_pad references after sparse_off addition
+0dd4ba257 gfx/shaders: fail closed on mid-build cache reset and harden network FS
+625606ffe mac/gui: update prewarm list and set upload from GUI (#3756)
+9e426a379 packing: read 64-bit free space via statfs64 on macOS
+d589b0f25 mac/pack_app: read signed data bundles directly without Resources symlinks (PR #3765)
+82bf71f7a nvn/shaders: fix bindless family flicker and optimize tessellation, sparse storage, and mid-pass copies
+b2961806a host/uemalloc: separate delayed-free rings by size class (PR #3761)
+32f246a63 host/audio: re-signal AudioOut event while buffers remain (PR #3760)
+100a5f2fe mac/gui: queue builds and rebuilds
+3d7cb5c09 game/040012F028BC2000: rename MAIN_501 helper in patches.py
+a886c5a19 packing/work: keep shader scratch and in-flight staging off exFAT drives
+```
+
+Follow docs/agents/07-upstream-maintenance.md before integrating. This workflow never advances integrated_head, bumps releases, signs, installs or merges the PR.
