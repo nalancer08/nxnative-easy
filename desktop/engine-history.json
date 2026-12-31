@@ -1,7 +1,7 @@
 {
   "schema": 2,
-  "number": 375,
-  "version": "1.0.20",
+  "number": 380,
+  "version": "1.0.25",
   "versions": {
     "355": "1.0.0",
     "356": "1.0.1",
@@ -23,11 +23,51 @@
     "372": "1.0.17",
     "373": "1.0.18",
     "374": "1.0.19",
-    "375": "1.0.20"
+    "375": "1.0.20",
+    "376": "1.0.21",
+    "377": "1.0.22",
+    "378": "1.0.23",
+    "379": "1.0.24",
+    "380": "1.0.25"
   },
-  "revision": "bba945da59ab499f70cd2ebbec07e7922ae417b6",
+  "revision": "da242c4c8fab64166071e55f09db32352ca1bf9f",
   "upstream": "52f772374cf0e64ec3885d7e99774d617841288d",
   "entries": [
+    {
+      "number": 380,
+      "version": "1.0.25",
+      "revision": "da242c4c8fab64166071e55f09db32352ca1bf9f",
+      "date": "2026-12-31T13:33:50-06:00",
+      "title": "Preserve independent D-pad placement and document the December engine review"
+    },
+    {
+      "number": 379,
+      "version": "1.0.24",
+      "revision": "20e11f8c380a555f36f1823bd89b847e9591f086",
+      "date": "2026-12-31T13:30:43-06:00",
+      "title": "Wait for the final immutable save checkpoint before quitting on iOS"
+    },
+    {
+      "number": 378,
+      "version": "1.0.23",
+      "revision": "2cc6aa2cb70cea07d41a4163423148a9a17a7b7e",
+      "date": "2026-12-31T13:27:24-06:00",
+      "title": "Declare the Easy checkpoint before the new iOS quit path"
+    },
+    {
+      "number": 377,
+      "version": "1.0.22",
+      "revision": "871fc94c76a9f8420bb3d4eefcc5090a96d20189",
+      "date": "2026-12-31T13:21:19-06:00",
+      "title": "Adapt Easy library and saved controls to the universal engine"
+    },
+    {
+      "number": 376,
+      "version": "1.0.21",
+      "revision": "3022b98976ceda02795adbc3b9998f063f3b4559",
+      "date": "2026-12-31T13:21:03-06:00",
+      "title": "Merge original engine through 2b815c3a while preserving Easy continuity and controls"
+    },
     {
       "number": 375,
       "version": "1.0.20",
@@ -160,41 +200,6 @@
       "revision": "91dc6595748dba1eadc1f488dad2888fa27f9db3",
       "date": "2026-11-05T15:45:38-06:00",
       "title": "Merge original main through 865cc35 while preserving Easy integrations"
-    },
-    {
-      "number": 356,
-      "version": "1.0.1",
-      "revision": "0031fe49bb31b706fc2f23f8d4950922506a637c",
-      "date": "2026-11-04T01:31:26-06:00",
-      "title": "Fix the production iOS audio framework dependency and expose linker diagnostics"
-    },
-    {
-      "number": 355,
-      "version": "1.0.0",
-      "revision": "d9dc1087fb85422c787ae6e3cb72a9c4c1a2b42c",
-      "date": "2026-11-03T19:09:26-06:00",
-      "title": "Rebuild Easy as a game launcher with managed iCloud saves and original 3D art"
-    },
-    {
-      "number": 354,
-      "version": null,
-      "revision": "9933f3e7bc34487eff412c0ba91c3f2564f9e6bd",
-      "date": "2026-11-03T14:01:59-06:00",
-      "title": "Build one game library around cloud saves and device presence"
-    },
-    {
-      "number": 353,
-      "version": null,
-      "revision": "7b4867b574a494b43eca1ebbcdd9d9bb7290b2df",
-      "date": "2026-11-03T10:58:17-06:00",
-      "title": "Resume automatic checking when a late save begins downloading"
-    },
-    {
-      "number": 352,
-      "version": null,
-      "revision": "46e84d6128ba9c30f3f2c8739bfed9797597b11a",
-      "date": "2026-11-03T10:40:52-06:00",
-      "title": "Automatically retry pending save continuity before play"
     }
   ],
   "sources": {
@@ -816,6 +821,14 @@
     "21bc52d50f6da293ebd441cb010e2c71e5366d9a": 374,
     "d1a8d4f7844d851433330a3545b22977d18c296a": 374,
     "efe98a1489216145e2ec3617f081602093ee3e28": 374,
-    "bba945da59ab499f70cd2ebbec07e7922ae417b6": 375
+    "bba945da59ab499f70cd2ebbec07e7922ae417b6": 375,
+    "bf427aa8484cb1b73f966c1cad36a0226d9ec920": 375,
+    "7d0cb10f7e670389d0bb45d3abc5490c4f7510b2": 375,
+    "3022b98976ceda02795adbc3b9998f063f3b4559": 376,
+    "871fc94c76a9f8420bb3d4eefcc5090a96d20189": 377,
+    "4ce51a40d846f53127621f6d4767da76986251e9": 377,
+    "2cc6aa2cb70cea07d41a4163423148a9a17a7b7e": 378,
+    "20e11f8c380a555f36f1823bd89b847e9591f086": 379,
+    "da242c4c8fab64166071e55f09db32352ca1bf9f": 380
   }
 }
