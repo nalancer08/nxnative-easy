@@ -616,7 +616,7 @@ static CGPoint side(CGRect s, int right, CGFloat dx, CGFloat y) { return CGPoint
         if (self.leftStickOn) p.x += [self stickR:0] + 6 * self.u;
         return p;
     }
-    if (!self.leftStickOn) return self.stickHome;   // D-pad-only: sit in the bottom-left thumb corner
+    if (!self.leftStickOn) return self.baseStickHome;   // D-pad-only: independent of the hidden stick's saved position and scale
     CGRect s = self.corner; CGFloat u = self.u;
     return side(s, 0, K_LOW_X * u, CGRectGetMaxY(s) - K_LOW_Y * u);
 }

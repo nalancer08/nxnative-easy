@@ -2,7 +2,7 @@
   "schema": 1,
   "repository": "seedds/nxnative",
   "baseline": "ecbeae164c0b419d1ba1031248fe1402050a3eb0",
-  "reviewed_head": "52f772374cf0e64ec3885d7e99774d617841288d",
+  "reviewed_head": "2b815c3acc72b2463fabd09dd6fe234f3fce6416",
   "integrated": [
     {
       "upstream_sha": "4639c5114cbb8a8f250645941fa3a25c1ba08cc6",
@@ -21,7 +21,7 @@
       "title": "Make repeated IPA and Mac app builds incremental (#279)"
     }
   ],
-  "note": "December 6 candidate integration. Easy immutable save history, safe exports, signing identities and directory RomFS retained. See the dated review for validation and release state.",
+  "note": "December 31 candidate review. Integration and publication remain gated on native graphics, tool, shader and gameplay checks. Easy immutable saves and exact identities stay preserved.",
   "integrated_head": "52f772374cf0e64ec3885d7e99774d617841288d",
   "latest_full_integration": {
     "from_fork": "efe98a1489216145e2ec3617f081602093ee3e28",
@@ -38,14 +38,14 @@
       },
       {
         "id": "010039301B7E0000",
-        "name": "ACE COMBAT™7: SKIES UNKNOWN DELUXE EDITION",
+        "name": "ACE COMBAT\u21227: SKIES UNKNOWN DELUXE EDITION",
         "versions": [
           "1.0.0"
         ]
       },
       {
         "id": "0100E3401D660000",
-        "name": "ACE COMBAT™7: SKIES UNKNOWN DELUXE EDITION",
+        "name": "ACE COMBAT\u21227: SKIES UNKNOWN DELUXE EDITION",
         "versions": [
           "1.0.0"
         ]
@@ -87,7 +87,7 @@
       },
       {
         "id": "01007F600B134000",
-        "name": "Assassin's Creed® Ⅲ Remastered",
+        "name": "Assassin's Creed\u00ae \u2162 Remastered",
         "versions": [
           "1.0.0"
         ]
@@ -115,7 +115,7 @@
       },
       {
         "id": "0100CBB027BA4000",
-        "name": "Avatar Legends™: The Fighting Game",
+        "name": "Avatar Legends\u2122: The Fighting Game",
         "versions": [
           "1.0.5"
         ]
@@ -262,7 +262,7 @@
       },
       {
         "id": "01006DC010326000",
-        "name": "BRAVELY DEFAULT Ⅱ",
+        "name": "BRAVELY DEFAULT \u2161",
         "versions": [
           "1.0.0"
         ]
@@ -360,7 +360,7 @@
       },
       {
         "id": "0100F9F00C696000",
-        "name": "Crash™ Team Racing Nitro-Fueled",
+        "name": "Crash\u2122 Team Racing Nitro-Fueled",
         "versions": [
           "1.0.15"
         ]
@@ -388,7 +388,7 @@
       },
       {
         "id": "010063100B2C2000",
-        "name": "Cytus α",
+        "name": "Cytus \u03b1",
         "versions": [
           "1.0.6"
         ]
@@ -535,7 +535,7 @@
       },
       {
         "id": "0100F9600E746000",
-        "name": "ESP Ra.De. Ψ",
+        "name": "ESP Ra.De. \u03a8",
         "versions": [
           "1.4.1"
         ]
@@ -620,35 +620,35 @@
       },
       {
         "id": "010012F017576000",
-        "name": "Game Boy Advance – Nintendo Classics",
+        "name": "Game Boy Advance \u2013 Nintendo Classics",
         "versions": [
           "3.2.0"
         ]
       },
       {
         "id": "0100C62011050000",
-        "name": "Game Boy – Nintendo Classics",
+        "name": "Game Boy \u2013 Nintendo Classics",
         "versions": [
           "3.1.0"
         ]
       },
       {
         "id": "0100C3C012718000",
-        "name": "Grand Theft Auto III – The Definitive Edition",
+        "name": "Grand Theft Auto III \u2013 The Definitive Edition",
         "versions": [
           "1.0.8"
         ]
       },
       {
         "id": "010065A014024000",
-        "name": "Grand Theft Auto: San Andreas – The Definitive Edition",
+        "name": "Grand Theft Auto: San Andreas \u2013 The Definitive Edition",
         "versions": [
           "1.0.8"
         ]
       },
       {
         "id": "0100182014022000",
-        "name": "Grand Theft Auto: Vice City – The Definitive Edition",
+        "name": "Grand Theft Auto: Vice City \u2013 The Definitive Edition",
         "versions": [
           "1.0.8"
         ]
@@ -767,7 +767,7 @@
       },
       {
         "id": "04004D300C5AE001",
-        "name": "Kirby and the Forgotten Land – Nintendo Switch 2 Edition + Star-Crossed World",
+        "name": "Kirby and the Forgotten Land \u2013 Nintendo Switch 2 Edition + Star-Crossed World",
         "versions": [
           "1.1.0"
         ]
@@ -789,7 +789,7 @@
       },
       {
         "id": "01003A30012C0000",
-        "name": "LEGO® CITY UNDERCOVER",
+        "name": "LEGO\u00ae CITY UNDERCOVER",
         "versions": [
           "1.0.2"
         ]
@@ -803,14 +803,14 @@
       },
       {
         "id": "01006F600FFC8000",
-        "name": "LEGO® MARVEL Super Heroes",
+        "name": "LEGO\u00ae MARVEL Super Heroes",
         "versions": [
           "1.0.1"
         ]
       },
       {
         "id": "010042D00D900000",
-        "name": "LEGO® Star Wars™: The Skywalker Saga",
+        "name": "LEGO\u00ae Star Wars\u2122: The Skywalker Saga",
         "versions": [
           "1.10.0"
         ]
@@ -978,7 +978,7 @@
       },
       {
         "id": "01006BB00800A000",
-        "name": "NARUTO SHIPPUDEN™: Ultimate Ninja® STORM 3 Full Burst",
+        "name": "NARUTO SHIPPUDEN\u2122: Ultimate Ninja\u00ae STORM 3 Full Burst",
         "versions": [
           "1.0.1"
         ]
@@ -1034,35 +1034,35 @@
       },
       {
         "id": "0100E2F014F46000",
-        "name": "NINJA GAIDEN Σ",
+        "name": "NINJA GAIDEN \u03a3",
         "versions": [
           "1.0.4"
         ]
       },
       {
         "id": "0100696014F4A000",
-        "name": "NINJA GAIDEN Σ2",
+        "name": "NINJA GAIDEN \u03a32",
         "versions": [
           "1.0.2"
         ]
       },
       {
         "id": "0100BE7013E06000",
-        "name": "Ni no Kuni II: Revenant Kingdom PRINCE’S EDITION",
+        "name": "Ni no Kuni II: Revenant Kingdom PRINCE\u2019S EDITION",
         "versions": [
           "1.10"
         ]
       },
       {
         "id": "0100C9A00ECE6000",
-        "name": "Nintendo 64 – Nintendo Classics",
+        "name": "Nintendo 64 \u2013 Nintendo Classics",
         "versions": [
           "4.2.0"
         ]
       },
       {
         "id": "0100D870045B6000",
-        "name": "Nintendo Entertainment System – Nintendo Classics",
+        "name": "Nintendo Entertainment System \u2013 Nintendo Classics",
         "versions": [
           "9.1.0"
         ]
@@ -1181,56 +1181,56 @@
       },
       {
         "id": "01008C50239BE000",
-        "name": "Plants vs. Zombies: Replanted for Nintendo Switch™",
+        "name": "Plants vs. Zombies: Replanted for Nintendo Switch\u2122",
         "versions": [
           "1.5.1"
         ]
       },
       {
         "id": "0100554023408000",
-        "name": "Pokémon FireRed Version",
+        "name": "Pok\u00e9mon FireRed Version",
         "versions": [
           "1.0.0"
         ]
       },
       {
         "id": "010008C01E742000",
-        "name": "Pokémon Friends",
+        "name": "Pok\u00e9mon Friends",
         "versions": [
           "1.1.5"
         ]
       },
       {
         "id": "010034D02340E000",
-        "name": "Pokémon LeafGreen Version",
+        "name": "Pok\u00e9mon LeafGreen Version",
         "versions": [
           "1.0.0"
         ]
       },
       {
         "id": "0100187003A36000",
-        "name": "Pokémon: Let's Go, Eevee!",
+        "name": "Pok\u00e9mon: Let's Go, Eevee!",
         "versions": [
           "1.0.2"
         ]
       },
       {
         "id": "010003F003A34000",
-        "name": "Pokémon: Let's Go, Pikachu!",
+        "name": "Pok\u00e9mon: Let's Go, Pikachu!",
         "versions": [
           "1.0.2"
         ]
       },
       {
         "id": "010018E011D92000",
-        "name": "Pokémon Shining Pearl",
+        "name": "Pok\u00e9mon Shining Pearl",
         "versions": [
           "1.3.0"
         ]
       },
       {
         "id": "0100B3F000BE2000",
-        "name": "POKKÉN TOURNAMENT DX",
+        "name": "POKK\u00c9N TOURNAMENT DX",
         "versions": [
           "1.3.3"
         ]
@@ -1258,7 +1258,7 @@
       },
       {
         "id": "0100EA300DE6E000",
-        "name": "Réussir : Code de la route",
+        "name": "R\u00e9ussir : Code de la route",
         "versions": [
           "1.0.1"
         ]
@@ -1363,7 +1363,7 @@
       },
       {
         "id": "0100B3C014BDA000",
-        "name": "SEGA Genesis – Nintendo Switch Online",
+        "name": "SEGA Genesis \u2013 Nintendo Switch Online",
         "versions": [
           "3.1.1"
         ]
@@ -1587,7 +1587,7 @@
       },
       {
         "id": "010040701B948000",
-        "name": "STAR WARS™: Battlefront Classic Collection",
+        "name": "STAR WARS\u2122: Battlefront Classic Collection",
         "versions": [
           "1.0.4"
         ]
@@ -1636,7 +1636,7 @@
       },
       {
         "id": "040015100B514001",
-        "name": "Super Mario Bros. Wonder – Nintendo Switch 2 Edition + Meetup in Bellabel Park",
+        "name": "Super Mario Bros. Wonder \u2013 Nintendo Switch 2 Edition + Meetup in Bellabel Park",
         "versions": [
           "1.2.1"
         ]
@@ -1657,7 +1657,7 @@
       },
       {
         "id": "01008D300C50C000",
-        "name": "Super Nintendo Entertainment System – Nintendo Classics",
+        "name": "Super Nintendo Entertainment System \u2013 Nintendo Classics",
         "versions": [
           "6.0.0"
         ]
@@ -1693,14 +1693,14 @@
       },
       {
         "id": "0100DE501433A000",
-        "name": "Tetris® Effect: Connected",
+        "name": "Tetris\u00ae Effect: Connected",
         "versions": [
           "1.0.0"
         ]
       },
       {
         "id": "0100FAA020246000",
-        "name": "Tetris® Forever",
+        "name": "Tetris\u00ae Forever",
         "versions": [
           "1.0.7"
         ]
@@ -1763,14 +1763,14 @@
       },
       {
         "id": "0100A0800E9C4000",
-        "name": "The Witcher 3: Wild Hunt — Complete Edition",
+        "name": "The Witcher 3: Wild Hunt \u2014 Complete Edition",
         "versions": [
           "4.04b"
         ]
       },
       {
         "id": "040012F028BC2000",
-        "name": "The Witcher 3: Wild Hunt — Nintendo Switch 2 Edition",
+        "name": "The Witcher 3: Wild Hunt \u2014 Nintendo Switch 2 Edition",
         "versions": [
           "5.01"
         ]
@@ -2022,7 +2022,7 @@
       },
       {
         "id": "0400E95004038001",
-        "name": "Xenoblade Chronicles 2 – Nintendo Switch 2 Edition",
+        "name": "Xenoblade Chronicles 2 \u2013 Nintendo Switch 2 Edition",
         "versions": [
           "3.0.1"
         ]
@@ -2036,7 +2036,7 @@
       },
       {
         "id": "0400FF500E34A001",
-        "name": "Xenoblade Chronicles: Definitive Edition – Nintendo Switch 2 Edition",
+        "name": "Xenoblade Chronicles: Definitive Edition \u2013 Nintendo Switch 2 Edition",
         "versions": [
           "2.0.0"
         ]
@@ -2050,7 +2050,7 @@
       },
       {
         "id": "0400453019AA8001",
-        "name": "Xenoblade Chronicles X: Definitive Edition – Nintendo Switch 2 Edition",
+        "name": "Xenoblade Chronicles X: Definitive Edition \u2013 Nintendo Switch 2 Edition",
         "versions": [
           "2.0.0"
         ]
@@ -2149,7 +2149,7 @@
       "added_games": [
         {
           "id": "01001F5010DFA000",
-          "name": "Pokémon Legends: Arceus",
+          "name": "Pok\u00e9mon Legends: Arceus",
           "versions": [
             "1.1.1"
           ]
@@ -2233,7 +2233,7 @@
         },
         {
           "id": "0100A3D008C5C000",
-          "name": "Pokémon Scarlet",
+          "name": "Pok\u00e9mon Scarlet",
           "versions": [
             "1.0.0"
           ]
@@ -2361,7 +2361,7 @@
         },
         {
           "id": "010029B0118E8000",
-          "name": "Need For Speed™ Hot Pursuit Remastered",
+          "name": "Need For Speed\u2122 Hot Pursuit Remastered",
           "versions": [
             "1.0.3"
           ]
@@ -2581,7 +2581,7 @@
         },
         {
           "id": "01008F6008C5E000",
-          "name": "Pokémon Violet",
+          "name": "Pok\u00e9mon Violet",
           "versions": [
             "1.0.0"
           ]
@@ -2660,7 +2660,7 @@
         },
         {
           "id": "01006C300E9F0000",
-          "name": "DRAGON QUEST XI S: Echoes of an Elusive Age – Definitive Edition",
+          "name": "DRAGON QUEST XI S: Echoes of an Elusive Age \u2013 Definitive Edition",
           "versions": [
             "1.0.4"
           ]
@@ -2716,7 +2716,7 @@
         },
         {
           "id": "0100F43008C44000",
-          "name": "Pokémon Legends: Z-A",
+          "name": "Pok\u00e9mon Legends: Z-A",
           "versions": [
             "2.0.2"
           ]
@@ -2938,7 +2938,7 @@
       "updated_games": [
         {
           "id": "0100317013770000",
-          "name": "Mario + Rabbids® Sparks of Hope",
+          "name": "Mario + Rabbids\u00ae Sparks of Hope",
           "versions": [
             "1.6.2225577"
           ]
@@ -3018,7 +3018,7 @@
       "added_games": [
         {
           "id": "0100276009872000",
-          "name": "ŌKAMI HD",
+          "name": "\u014cKAMI HD",
           "versions": [
             "1.0.0"
           ]

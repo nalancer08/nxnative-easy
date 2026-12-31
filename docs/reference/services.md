@@ -1,5 +1,7 @@
 # Services and SDK calls
 
+Save findings that name upstream `save_sync.c`, `save_sync_apple.m` or `DMSYNC1` describe the original engine protocol. Easy retains its separate [immutable continuity protocol](../icloud-saves.md); those mutable-cloud implementations and automatic pruning are deliberately excluded. Local filesystem and lease fixes are adapted independently.
+
 SDK calls and system services the host answers (`dm/host/hle_*.c`). Each entry: symptom, cause, fix, the games it was found on. The [symptom index](../agents/symptoms.md) lists every symptom.
 
 ## Service connections
