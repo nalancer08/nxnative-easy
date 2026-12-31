@@ -3,6 +3,15 @@
 int main(void) { @autoreleasepool {
     NSString *suite=[@"nxnative.pad.profiles.tests." stringByAppendingString:NSUUID.UUID.UUIDString];
     NSUserDefaults *defaults=[[NSUserDefaults alloc] initWithSuiteName:suite];
+    // Mode 2 (Tap) and a changed game default must not pick another saved layout.
+    assert(!dm_pad_normal_full(defaults,@"layout-2d",0,1,NO));
+    assert(!dm_pad_normal_full(defaults,@"layout-2d",2,1,NO));
+    assert(!dm_pad_normal_full(defaults,@"layout-2d",1,1,NO));
+    assert(dm_pad_normal_full(defaults,@"layout-3d",1,0,NO));
+    assert(dm_pad_normal_full(defaults,@"layout-3d",2,0,NO));
+    assert(dm_pad_normal_full(defaults,@"layout-3d",0,0,NO));
+    assert(!dm_pad_normal_full(defaults,@"layout-3d",0,0,YES));
+    assert([[defaults objectForKey:dm_pad_layout_key(@"layout-3d")] isEqual:@"3D"]);
     NSDictionary *button=@{@"x":@0.9,@"y":@0.2,@"scale":@1.5,@"alpha":@0.6};
     NSDictionary *legacy=@{@"A":button};
     [defaults setObject:legacy forKey:@"DmPadControls.v1.2D"];

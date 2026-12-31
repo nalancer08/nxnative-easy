@@ -2,6 +2,20 @@
 #import <Foundation/Foundation.h>
 #import "DmPadGeometry.h"
 
+// Tap is an input mode, not a saved-layout namespace. Keep the last normal
+// layout independently so Tap, docking and relaunch cannot switch saved slots.
+static inline NSString *dm_pad_layout_key(NSString *game) {
+    return [@"DmPadNormalLayout." stringByAppendingString:game];
+}
+static inline BOOL dm_pad_normal_full(NSUserDefaults *defaults, NSString *game,
+                                      NSInteger mode, NSInteger fallback, BOOL ignoreSaved) {
+    id value = ignoreSaved ? nil : [defaults objectForKey:dm_pad_layout_key(game)];
+    if ([value isEqual:@"2D"] || [value isEqual:@"3D"]) return [value isEqual:@"3D"];
+    BOOL full = (mode == 2 ? fallback : mode) == 1;
+    if (!ignoreSaved) [defaults setObject:full ? @"3D" : @"2D" forKey:dm_pad_layout_key(game)];
+    return full;
+}
+
 static inline NSArray<NSString *> *dm_pad_control_ids(void) {
     return @[@"A",@"B",@"X",@"Y",@"L3",@"R3",@"L",@"R",@"ZL",@"ZR",@"Plus",@"Minus",@"Stick",@"Dpad"];
 }

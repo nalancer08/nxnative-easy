@@ -67,9 +67,10 @@ def main(argv=None):
             validate_keyless(game,dump)
         code=builder.cli(command+(['-k',str(keys)] if keys is not None else []))
         if code: return code
-        romfs=output/'Contents/Resources/romfs'
-        image=output/'Contents/Resources/romfs.img'
-        content_ready=(romfs.is_dir() and not romfs.is_symlink()) or (dump is not None and image.is_file() and not image.is_symlink())
+        roots=[output/'Contents/PlugIns/GameData.bundle/Contents/Resources',output/'Contents/Resources']
+        content_ready=any(((root/'romfs').is_dir() and not (root/'romfs').is_symlink())
+                          or (dump is not None and (root/'romfs.img').is_file() and not (root/'romfs.img').is_symlink())
+                          for root in roots)
         if not (output/'Contents/MacOS/dmhost').is_file() or not content_ready:
             raise ValueError('Build finished without a complete Mac game app (embedded game data required).')
         info=plistlib.loads((output/'Contents/Info.plist').read_bytes())

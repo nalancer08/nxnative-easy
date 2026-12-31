@@ -21,7 +21,7 @@ class MacPipeline(unittest.TestCase):
                     calls.append(args)
                     host=Path(args[args.index('-o')+1])/'Contents/MacOS/dmhost'
                     host.parent.mkdir(parents=True);host.write_bytes(b'synthetic')
-                    (host.parents[1]/'Resources/romfs').mkdir(parents=True)
+                    (host.parents[1]/'PlugIns/GameData.bundle/Contents/Resources/romfs').mkdir(parents=True)
                     (host.parents[1]/'Info.plist').write_bytes(plistlib.dumps({'CFBundleIdentifier':'org.nxnative.test','DMTitleID':'010093801237C000','CFBundleShortVersionString':'1.0'}))
                     return 0
             with patch.object(build_mac,'load_builder',return_value=Builder()),patch.object(build_mac.platform,'machine',return_value='arm64'):

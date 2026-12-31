@@ -10,11 +10,12 @@ enum GameInputShape {
         isDump(folder) || ((try? FileManager.default.contentsOfDirectory(at:folder,includingPropertiesForKeys:nil)) ?? []).contains{$0.pathExtension.lowercased()=="nup"}
     }
     static func hasMacContent(_ bundle:URL)->Bool {
-        let resources=bundle.appendingPathComponent("Contents/Resources")
+        for resources in [bundle.appendingPathComponent("Contents/PlugIns/GameData.bundle/Contents/Resources"),bundle.appendingPathComponent("Contents/Resources")] {
         let folder=resources.appendingPathComponent("romfs"),image=resources.appendingPathComponent("romfs.img")
         let keys:Set<URLResourceKey>=[.isDirectoryKey,.isRegularFileKey,.isSymbolicLinkKey,.fileSizeKey]
         if let value=try? folder.resourceValues(forKeys:keys),value.isDirectory==true,value.isSymbolicLink != true {return true}
         if let value=try? image.resourceValues(forKeys:keys),value.isRegularFile==true,value.isSymbolicLink != true,(value.fileSize ?? 0)>0 {return true}
+        }
         return false
     }
 }

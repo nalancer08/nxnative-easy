@@ -379,11 +379,13 @@ static BOOL parseMenuPosition(NSString *value, CGPoint *out) {
         else _menuMode = DmMenuModeDim;
         _menu.hidden = _menuMode == DmMenuModeOff;   // read once per start: the gear is the only way into the in-game menu, so that menu does not offer this switch
         [self showMenu];
-        NSNumber *saved = [NSUserDefaults.standardUserDefaults objectForKey:k_layout_key];
+        NSNumber *saved = _ignoreSaved ? nil : [NSUserDefaults.standardUserDefaults objectForKey:k_layout_key];
         int l = saved ? (int)saved.integerValue : DM_GAME_PAD_LAYOUT;
+        NSString *game = [NSString stringWithUTF8String:DM_GAME_ID];
+        _full = dm_pad_normal_full(NSUserDefaults.standardUserDefaults, game, l, DM_GAME_PAD_LAYOUT, _ignoreSaved);
         if (l == 2 && dm_opmode() != 0) l = 0;   // Tap only in handheld mode (env.txt's DM_OPMODE may have changed it)
-        _full = l == 1; _tap = l == 2;
-        _profiles=[[DmPadProfiles alloc] initWithDefaults:NSUserDefaults.standardUserDefaults game:[NSString stringWithUTF8String:DM_GAME_ID]];
+        _tap = l == 2;
+        _profiles=[[DmPadProfiles alloc] initWithDefaults:NSUserDefaults.standardUserDefaults game:game];
         [self loadControls];
         [self setupEditor];
         [self applyOpacity];
@@ -535,7 +537,7 @@ static BOOL parseMenuPosition(NSString *value, CGPoint *out) {
     BOOL want = on && dm_opmode() == 0;
     [self reset];
     _tap = want;
-    [NSUserDefaults.standardUserDefaults setObject:@(want ? 2 : 1) forKey:k_layout_key];
+    if (!_ignoreSaved) [NSUserDefaults.standardUserDefaults setObject:@(want ? 2 : (_full ? 1 : 0)) forKey:k_layout_key];
     [self applyLayout]; [self setNeedsLayout];
 }
 - (void)opmodeChanged {   // docked: Tap goes (the game reads no touch screen then), unsaved, so handheld mode at the next start brings it back
@@ -990,7 +992,7 @@ static void placeLabel(CATextLayer *t, CGPoint c, CGFloat fs) {
 - (float)opacity:(int)b { NSNumber *n = _custom[[self profileControlID:b]][@"alpha"]; float a = n ? n.floatValue : 1; return _editing ? fmaxf(a, 0.35) : a; }
 - (CGPoint)position:(int)b base:(CGPoint)p {
     NSDictionary *v = _custom[[self profileControlID:b]]; CGRect r = self.safe;
-    CGFloat margin = (b==16 ? K_STICK_R : b==17 ? K_DPAD_R : isDrop(b) ? 38 : 28)*self.u*[self scale:b];
+    CGFloat margin = (b==16 ? K_STICK_R : b==17 ? (self.leftStickOn ? K_DPAD_R : K_STICK_R) : isDrop(b) ? 38 : 28)*self.u*[self scale:b];
     return dm_pad_position(v, p, r, margin);
 }
 - (CGFloat)faceRadius:(int)b { return self.faceR * [self scale:b]; }
@@ -1064,6 +1066,21 @@ static void placeLabel(CATextLayer *t, CGPoint c, CGFloat fs) {
         [self confirm:@"Discard unsaved changes?" actionTitle:@"Switch profile" action:change];
     else change();
 }
+- (void)selectSavedLayout:(BOOL)full {
+    if (full == _full) return;
+    void (^change)(void)=^{
+        [self reset]; kbd_reset(); self->_dragTouch=nil; self->_full=full;
+        if (!self->_ignoreSaved) {
+            NSUserDefaults *d=NSUserDefaults.standardUserDefaults;
+            [d setObject:self.controlsLayout forKey:dm_pad_layout_key([NSString stringWithUTF8String:DM_GAME_ID])];
+            if (!self->_tap && !self->_editWasTap) [d setInteger:full ? 1 : 0 forKey:k_layout_key];
+        }
+        [self loadControls]; [self updateEditor];
+    };
+    if (![_custom isEqual:[_profiles controls:self.controlsLayout slot:_profiles.selected]])
+        [self confirm:@"Discard unsaved changes?" actionTitle:@"Switch layout" action:change];
+    else change();
+}
 - (void)renameProfile {
     UIAlertController *alert=[UIAlertController alertControllerWithTitle:@"Name this profile" message:@"For example: iPhone, iPad or Large buttons (up to 32 characters)." preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *field) { field.text=[self->_profiles name:self->_profiles.selected]; field.clearButtonMode=UITextFieldViewModeWhileEditing; }];
@@ -1093,6 +1110,13 @@ static void placeLabel(CATextLayer *t, CGPoint c, CGFloat fs) {
         }]];
     }
     [profiles addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[[UIAction actionWithTitle:@"Rename…" image:nil identifier:nil handler:^(__unused UIAction *a) { [self renameProfile]; }]]]];
+    NSMutableArray *layouts=[NSMutableArray array];
+    for (NSNumber *full in @[@NO,@YES]) {
+        UIAction *pick=[UIAction actionWithTitle:full.boolValue ? @"3D layout" : @"2D layout" image:nil identifier:nil handler:^(__unused UIAction *a) { [self selectSavedLayout:full.boolValue]; }];
+        pick.state=full.boolValue==_full ? UIMenuElementStateOn : UIMenuElementStateOff;
+        [layouts addObject:pick];
+    }
+    [profiles addObject:[UIMenu menuWithTitle:@"Saved layout" children:layouts]];
     _profileButton.menu=[UIMenu menuWithTitle:@"Control profiles" children:profiles];_profileButton.showsMenuAsPrimaryAction=YES;
     _saveAsButton.menu=[UIMenu menuWithTitle:@"Save a copy to" children:copies];_saveAsButton.showsMenuAsPrimaryAction=YES;
 }
@@ -1100,10 +1124,10 @@ static void placeLabel(CATextLayer *t, CGPoint c, CGFloat fs) {
     if (_editing) { _tools.hidden = !_tools.hidden; return; }
     _editWasTap = _tap;
     if (_tap) { _tap=NO; [self loadControls]; [self applyLayout]; }
-    [self reset]; _editing=YES; _controls.hidden=NO; _selected=B_A; _tools.hidden=NO;
+    [self reset]; kbd_reset(); _editing=YES; _controls.hidden=NO; _selected=B_A; _tools.hidden=NO;
     [_editButton setTitle:@"Show / hide tools" forState:UIControlStateNormal]; [self updateEditor];
 }
-- (void)finishEdit { [self reset]; _editing=NO; if (_editWasTap) { _tap=YES; [self applyLayout]; } _tools.hidden=YES; _controls.hidden=_padOff; [_editButton setTitle:@"Edit controls" forState:UIControlStateNormal]; [self setNeedsLayout]; }
+- (void)finishEdit { [self reset]; kbd_reset(); _editing=NO; if (_editWasTap) { _tap=YES; [self applyLayout]; } _tools.hidden=YES; _controls.hidden=_padOff; [_editButton setTitle:@"Edit controls" forState:UIControlStateNormal]; [self setNeedsLayout]; }
 - (void)saveEdit { [_profiles save:_custom layout:self.controlsLayout slot:_profiles.selected]; [self finishEdit]; }
 - (void)cancelEdit { [self loadControls]; [self finishEdit]; }
 - (void)resetAllControls { [_custom removeAllObjects]; [self updateEditor]; }
@@ -1111,7 +1135,7 @@ static void placeLabel(CATextLayer *t, CGPoint c, CGFloat fs) {
 - (void)storeControlAt:(CGPoint)p {
     CGRect r=self.safe; if (r.size.width<=0 || r.size.height<=0) return;
     // Keep the complete effective control inside the usable rectangle when edited.
-    CGFloat margin = (_selected==16 ? K_STICK_R : _selected==17 ? K_DPAD_R : isDrop(_selected) ? 38 : 28)*self.u*_sizeSlider.value;
+    CGFloat margin = (_selected==16 ? K_STICK_R : _selected==17 ? (self.leftStickOn ? K_DPAD_R : K_STICK_R) : isDrop(_selected) ? 38 : 28)*self.u*_sizeSlider.value;
     p = dm_pad_clamp(p, r, margin);
     _custom[[self profileControlID:_selected]]=@{@"x":@((p.x-r.origin.x)/r.size.width),@"y":@((p.y-r.origin.y)/r.size.height),@"scale":@(_sizeSlider.value),@"alpha":@(_alphaSlider.value)};
     [self updateEditor];
@@ -1144,7 +1168,7 @@ static void placeLabel(CATextLayer *t, CGPoint c, CGFloat fs) {
     UIWindowScene *scene = window.windowScene;
     if (!scene || scene.activationState != UISceneActivationStateForegroundActive) return NO;
     if (window.rootViewController.presentedViewController) return NO;
-    if (_menuIsOpen || _textEditing.anyObject != nil) return NO;
+    if (_editing || _menuIsOpen || _textEditing.anyObject != nil) return NO;
     return YES;
 }
 - (void)handleKeyboard:(GCKeyboardInput *)keyboard keyCode:(GCKeyCode)keyCode pressed:(BOOL)pressed {
