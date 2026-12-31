@@ -38,6 +38,8 @@ int dm_opmode(void);
 DuoHarnessState duo_harness_state(void);
 void duo_harness_clear(void);
 void duo_harness_quit_reset(int exit_locked);
+void duo_harness_cloud_hold_flush(int hold);
+void duo_harness_cloud_complete(void);
 int duo_harness_exit_request_count(void);
 void (*duo_harness_exit_done_cb(void))(void);
 int duo_harness_save_sync_flush_count(void);

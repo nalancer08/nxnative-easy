@@ -130,6 +130,11 @@ static NSUInteger gDuoHarnessProbeViewClassSerial;
 - (void)dragMenu:(UIPanGestureRecognizer *)pan;
 - (void)fadeMenu;
 - (void)menuOpen:(BOOL)open;
+- (void)setTapMode:(BOOL)on;
+- (void)opmodeChanged;
+- (NSString *)controlsLayout;
+- (void)toggleEditor;
+- (void)cancelEdit;
 @end
 
 @interface DuoMenuPan : UIPanGestureRecognizer
@@ -300,7 +305,7 @@ static void DuoRumbleSink(const dm_haptic_state *state) { gDuoRumble = state->mo
     self.savedMenuPosition = [defaults objectForKey:@"DmMenuPosition"];
     [defaults removeObjectForKey:@"DmMenuPosition"];
     NSMutableDictionary *savedCustom = [NSMutableDictionary dictionary];
-    for (NSString *key in @[@"DmPadSwapFace", @"DmPadShow", @"DmPadScale", @"DmPadOpacity"]) {
+    for (NSString *key in @[@"DmPadSwapFace", @"DmPadShow", @"DmPadScale", @"DmPadOpacity", @"DmPadNormalLayout.0100000000000000", @"DmPadProfiles.v2.0100000000000000", @"DmPadControls.v1.2D", @"DmPadControls.v1.3D"]) {
         id val = [defaults objectForKey:key];
         if (val) savedCustom[key] = val;
         [defaults removeObjectForKey:key];
@@ -318,7 +323,7 @@ static void DuoRumbleSink(const dm_haptic_state *state) { gDuoRumble = state->mo
     else [defaults removeObjectForKey:@"DmPadLayout"];
     if (self.savedMenuPosition) [defaults setObject:self.savedMenuPosition forKey:@"DmMenuPosition"];
     else [defaults removeObjectForKey:@"DmMenuPosition"];
-    for (NSString *key in @[@"DmPadSwapFace", @"DmPadShow", @"DmPadScale", @"DmPadOpacity"]) {
+    for (NSString *key in @[@"DmPadSwapFace", @"DmPadShow", @"DmPadScale", @"DmPadOpacity", @"DmPadNormalLayout.0100000000000000", @"DmPadProfiles.v2.0100000000000000", @"DmPadControls.v1.2D", @"DmPadControls.v1.3D"]) {
         id val = self.savedPadCustom[key];
         if (val) [defaults setObject:val forKey:key];
         else [defaults removeObjectForKey:key];
@@ -2525,6 +2530,54 @@ static void DuoRumbleSink(const dm_haptic_state *state) { gDuoRumble = state->mo
     XCTAssertFalse(dm_pad_custom_changed());
 }
 
+- (void)testSavedLayoutNamespaceSurvivesTapDockingAndRelaunch {
+    NSUserDefaults *d=NSUserDefaults.standardUserDefaults;
+    [d setObject:@0 forKey:@"DmPadLayout"];
+    CGRect bounds=CGRectMake(0,0,844,390);
+    DmLayout layout=dm_layout(bounds,UIEdgeInsetsZero,NO,CGRectNull,DM_PICTURE_16_9);
+    UIView *pad=[self padForLayout:layout bounds:bounds];
+    XCTAssertEqualObjects([pad controlsLayout],@"2D");
+    [pad setTapMode:YES];
+    pad=[self padForLayout:layout bounds:bounds];
+    XCTAssertEqualObjects([pad controlsLayout],@"2D");
+    dm_set_opmode(1); [pad opmodeChanged];
+    XCTAssertEqualObjects([pad controlsLayout],@"2D");
+    dm_set_opmode(0); [pad setTapMode:NO];
+    pad=[self padForLayout:layout bounds:bounds];
+    XCTAssertEqualObjects([pad controlsLayout],@"2D");
+}
+
+- (void)testHardwareKeyboardDoesNotDiscardControlEditorDraft {
+    DuoFakeKeyboard *keyboard=[DuoFakeKeyboard new];
+    [self setHarnessKeyboard:keyboard notification:nil object:nil];
+    CGRect bounds=CGRectMake(0,0,844,390);
+    UIView *pad=[self attachedPadForBounds:bounds layout:dm_layout(bounds,UIEdgeInsetsZero,NO,CGRectNull,DM_PICTURE_16_9)];
+    [keyboard.keyboardInput setKey:GCKeyCodeKeyJ pressed:YES];
+    XCTAssertEqual(duo_harness_input().buttons,DM_BTN_A);
+    [pad toggleEditor];
+    XCTAssertEqual(duo_harness_input().buttons,0u);
+    [keyboard.keyboardInput setKey:GCKeyCodeKeyK pressed:YES];
+    XCTAssertTrue([[pad valueForKey:@"editing"] boolValue]);
+    XCTAssertEqual(duo_harness_input().buttons,0u);
+    [pad cancelEdit];
+    [keyboard.keyboardInput setKey:GCKeyCodeKeyJ pressed:NO];
+    [keyboard.keyboardInput setKey:GCKeyCodeKeyK pressed:NO];
+}
+
+- (void)testSoloDpadIgnoresHiddenCustomizedStickGeometry {
+    NSDictionary *stick=@{@"x":@0,@"y":@1,@"scale":@0.5,@"alpha":@1};
+    [NSUserDefaults.standardUserDefaults setObject:@{@"schema":@2,@"selected":@0,@"slots":@[@{@"layouts":@{@"3D":@{@"Stick":stick}}}]} forKey:@"DmPadProfiles.v2.0100000000000000"];
+    CGRect bounds=CGRectMake(0,0,844,390);
+    DmLayout layout=dm_layout(bounds,UIEdgeInsetsZero,NO,CGRectNull,DM_PICTURE_16_9);
+    UIView *pad=[self padForLayout:layout bounds:bounds];
+    dm_pad_control_set(0,false); [pad layoutIfNeeded];
+    CGRect dpad=[self dpadBoundsInPad:pad];
+    XCTAssertGreaterThanOrEqual(CGRectGetMinX(dpad),CGRectGetMinX(layout.controls));
+    XCTAssertLessThanOrEqual(CGRectGetMaxX(dpad),CGRectGetMaxX(layout.controls));
+    XCTAssertGreaterThanOrEqual(CGRectGetMinY(dpad),CGRectGetMinY(layout.controls));
+    XCTAssertLessThanOrEqual(CGRectGetMaxY(dpad),CGRectGetMaxY(layout.controls));
+}
+
 - (void)testToggleLeftStickDpadRightStickAndL3R3AndSoloDpadSize {
     CGRect bounds = CGRectMake(0, 0, 844, 390);
     DmLayout layout = dm_layout(bounds, UIEdgeInsetsZero, NO, CGRectNull, DM_PICTURE_16_9);
@@ -2733,6 +2786,23 @@ static void *duo_invoke_exit_done(void *arg) {
         [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
     }
     return YES;
+}
+
+- (void)testInGameQuitWaitsForTheFinalSaveCheckpoint {
+    duo_harness_quit_reset(0);
+    duo_harness_cloud_hold_flush(1);
+    front_ios_quit_reset_for_test(500ull*NSEC_PER_MSEC);
+    @try {
+        front_ios_quit();
+        XCTAssertTrue([self waitUntil:2.0 condition:^BOOL { return duo_harness_save_sync_flush_count()==1; }]);
+        XCTAssertEqual(duo_harness_shutdown_count(),0);
+        duo_harness_cloud_complete();
+        XCTAssertTrue([self waitUntil:2.0 condition:^BOOL { return duo_harness_shutdown_count()==1; }]);
+    } @finally {
+        duo_harness_cloud_complete();
+        front_ios_quit_reset_for_test(0);
+        duo_harness_quit_reset(0);
+    }
 }
 
 - (void)testInGameQuitHonorsExitLockAndTimeout {

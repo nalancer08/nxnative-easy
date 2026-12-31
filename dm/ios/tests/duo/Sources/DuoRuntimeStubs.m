@@ -146,6 +146,9 @@ static int g_exit_locked;
 static int g_exit_request_count;
 static void (*g_exit_done_cb)(void);
 static int g_save_sync_flush_count;
+static int g_cloud_hold;
+static void (*g_cloud_done)(void *);
+static void *g_cloud_context;
 static int g_shutdown_count;
 static int g_shutdown_after_flush;
 static char g_shutdown_reason[64];
@@ -156,6 +159,9 @@ void duo_harness_quit_reset(int exit_locked) {
     g_exit_request_count = 0;
     g_exit_done_cb = NULL;
     g_save_sync_flush_count = 0;
+    g_cloud_hold = 0;
+    g_cloud_done = NULL;
+    g_cloud_context = NULL;
     g_shutdown_count = 0;
     g_shutdown_after_flush = 0;
     g_shutdown_reason[0] = 0;
@@ -194,11 +200,27 @@ void dm_host_shutdown(const char *why) {
     strlcpy(g_shutdown_reason, why ? why : "", sizeof g_shutdown_reason);
     pthread_mutex_unlock(&g_input_lock);
 }
+void duo_harness_cloud_hold_flush(int hold) {
+    pthread_mutex_lock(&g_input_lock); g_cloud_hold=hold; pthread_mutex_unlock(&g_input_lock);
+}
+void duo_harness_cloud_complete(void) {
+    pthread_mutex_lock(&g_input_lock);
+    void (*done)(void *)=g_cloud_done; void *context=g_cloud_context;
+    g_cloud_done=NULL; g_cloud_context=NULL;
+    pthread_mutex_unlock(&g_input_lock);
+    if (done) done(context);
+}
 void nxe_cloud_flush(void (*done)(void *), void *context) {
     pthread_mutex_lock(&g_input_lock);
     g_save_sync_flush_count++;
+    int hold=g_cloud_hold;
+    if (hold) { g_cloud_done=done; g_cloud_context=context; }
     pthread_mutex_unlock(&g_input_lock);
-    if (done) done(context);
+    if (!hold && done) done(context);
+}
+char *nxe_cloud_command(const char *command, const char *argument) {
+    (void)command; (void)argument;
+    return strdup("{\"status\":\"available\",\"blocksPlay\":false,\"choices\":[]}");
 }
 int front_web_touch(void) { return 0; }
 void dm_session_events_end_boot_failed(void) {}

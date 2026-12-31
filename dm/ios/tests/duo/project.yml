@@ -68,9 +68,9 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         HEADER_SEARCH_PATHS:
           - $(inherited)
+          - $(SRCROOT)/Sources/Fixtures
           - $(SRCROOT)/../../../host
           - $(SRCROOT)/../../Sources
-          - $(SRCROOT)/Sources/Fixtures
         SWIFT_OBJC_BRIDGING_HEADER: $(SRCROOT)/../../Sources/DmIOS-Bridging-Header.h
         CLANG_ENABLE_OBJC_ARC: YES
         CODE_SIGN_STYLE: Automatic
