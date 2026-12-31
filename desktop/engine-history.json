@@ -1,7 +1,7 @@
 {
   "schema": 2,
-  "number": 380,
-  "version": "1.0.25",
+  "number": 386,
+  "version": "1.0.31",
   "versions": {
     "355": "1.0.0",
     "356": "1.0.1",
@@ -28,11 +28,59 @@
     "377": "1.0.22",
     "378": "1.0.23",
     "379": "1.0.24",
-    "380": "1.0.25"
+    "380": "1.0.25",
+    "381": "1.0.26",
+    "382": "1.0.27",
+    "383": "1.0.28",
+    "384": "1.0.29",
+    "385": "1.0.30",
+    "386": "1.0.31"
   },
-  "revision": "da242c4c8fab64166071e55f09db32352ca1bf9f",
-  "upstream": "52f772374cf0e64ec3885d7e99774d617841288d",
+  "revision": "9a89186c9443412cc2ebd81d3d8a5e14f1aac7ee",
+  "upstream": "2b815c3acc72b2463fabd09dd6fe234f3fce6416",
   "entries": [
+    {
+      "number": 386,
+      "version": "1.0.31",
+      "revision": "9a89186c9443412cc2ebd81d3d8a5e14f1aac7ee",
+      "date": "2026-12-31T14:47:51-06:00",
+      "title": "Keep compact shaders within budget by deriving uniform padding thresholds"
+    },
+    {
+      "number": 385,
+      "version": "1.0.30",
+      "revision": "fc5dcbd86b1819e7789c677f66b5b3ad1d0d1a93",
+      "date": "2026-12-31T14:43:28-06:00",
+      "title": "Expose private Metal feedback publication to sanitizer builds"
+    },
+    {
+      "number": 384,
+      "version": "1.0.29",
+      "revision": "d44caaccc930fcdf2f6c42c4c3e881a9d133def5",
+      "date": "2026-12-31T14:29:46-06:00",
+      "title": "Convert GPU-written triangle transforms for pre-Apple9 acceleration structures"
+    },
+    {
+      "number": 383,
+      "version": "1.0.28",
+      "revision": "4125c70a0ee76d175136e658bb99682288440ebe",
+      "date": "2026-12-31T14:22:09-06:00",
+      "title": "Reset tiled feedback permissions when deferred render targets become current"
+    },
+    {
+      "number": 382,
+      "version": "1.0.27",
+      "revision": "83cf9803df4d9ad6e540eafa775c61325842de54",
+      "date": "2026-12-31T14:22:09-06:00",
+      "title": "Keep control editor drafts through queued input updates and verify rendered states"
+    },
+    {
+      "number": 381,
+      "version": "1.0.26",
+      "revision": "8c1efff4542944379c35f74c1fb3b97e872feae5",
+      "date": "2026-12-31T13:39:51-06:00",
+      "title": "Match save identities to packed content and validate the new toolchain fixtures"
+    },
     {
       "number": 380,
       "version": "1.0.25",
@@ -158,48 +206,6 @@
       "revision": "1aceba444558019bef1f6f15465b7647d110d147",
       "date": "2026-11-09T01:35:48-06:00",
       "title": "Keep Mac-only Bluetooth links out of iOS and preserve save capabilities"
-    },
-    {
-      "number": 362,
-      "version": "1.0.7",
-      "revision": "b18d42cca6a674d10c77c4ff3e085500ecc6180e",
-      "date": "2026-11-09T01:28:50-06:00",
-      "title": "Merge commit '7ffa63cca09f718d6c9deb830656291b608e4ddb' into HEAD"
-    },
-    {
-      "number": 361,
-      "version": "1.0.6",
-      "revision": "676246c8e62f82111ba795882af085b5818c81ed",
-      "date": "2026-11-07T02:30:45-06:00",
-      "title": "Reconcile shader cache fixtures and nullable GPU test resources"
-    },
-    {
-      "number": 360,
-      "version": "1.0.5",
-      "revision": "7b521eafad44d712060b08a7b061c3a4e4f4524c",
-      "date": "2026-11-07T02:17:24-06:00",
-      "title": "Merge original main through d777f0a3 preserving Easy workflows"
-    },
-    {
-      "number": 359,
-      "version": "1.0.4",
-      "revision": "556d9f1b1e280a7aeb759d0c56180b0b630c537b",
-      "date": "2026-11-06T15:49:58-06:00",
-      "title": "Validate compact shader builds and harden renderer and test lifetimes"
-    },
-    {
-      "number": 358,
-      "version": "1.0.3",
-      "revision": "cb411ee8b8e919268dd59af8356fceb852ab78aa",
-      "date": "2026-11-06T15:24:56-06:00",
-      "title": "Merge original main through b2d46b86 with five new game profiles"
-    },
-    {
-      "number": 357,
-      "version": "1.0.2",
-      "revision": "91dc6595748dba1eadc1f488dad2888fa27f9db3",
-      "date": "2026-11-05T15:45:38-06:00",
-      "title": "Merge original main through 865cc35 while preserving Easy integrations"
     }
   ],
   "sources": {
@@ -829,6 +835,17 @@
     "4ce51a40d846f53127621f6d4767da76986251e9": 377,
     "2cc6aa2cb70cea07d41a4163423148a9a17a7b7e": 378,
     "20e11f8c380a555f36f1823bd89b847e9591f086": 379,
-    "da242c4c8fab64166071e55f09db32352ca1bf9f": 380
+    "da242c4c8fab64166071e55f09db32352ca1bf9f": 380,
+    "8ab8ff8f2f08cadc73616965d61a9090e81ae8c1": 380,
+    "8c1efff4542944379c35f74c1fb3b97e872feae5": 381,
+    "5f564569214714fe11a6bfb11428150d793369ba": 381,
+    "83cf9803df4d9ad6e540eafa775c61325842de54": 382,
+    "4125c70a0ee76d175136e658bb99682288440ebe": 383,
+    "b3d5ec94df3ccbc239ed35863c5c6c6483ffb21d": 383,
+    "d44caaccc930fcdf2f6c42c4c3e881a9d133def5": 384,
+    "a34c60f6dc52e247e5d693f27bb6421c5a619eb0": 384,
+    "fc5dcbd86b1819e7789c677f66b5b3ad1d0d1a93": 385,
+    "9a89186c9443412cc2ebd81d3d8a5e14f1aac7ee": 386,
+    "2b647f5bd76fdf473fd03ed6d3bd99f63a52a688": 386
   }
 }
