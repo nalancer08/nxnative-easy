@@ -110,7 +110,7 @@ ALLOW_SHADER_REGRESSIONS = False        # shaders that translated in this game's
                                         #   True packs the app without them
 ALLOW_OTHER_METAL = False               # an NVN game's shaders require at least the minimum Metal compiler (Xcode 27.0 / 32023.920; recommended/tested in dm/gfx/tools/dmsh_chain.lock: Xcode 27.2);
                                         #   an older compiler stops the build, as its shaders can render wrong pictures (GitHub issue #242). True builds them with this Mac's Metal compiler anyway
-ROMFS_IMAGE = True                     # Easy retains directory extraction until its content-transfer capability supports images.
+ROMFS_IMAGE = True                     # CLI default; Easy load_builder explicitly selects directory extraction for content transfer.
 PRUNE_STALE_CHAINS = False             # Cleanup requires the CLI flag or Easy preview consent.
 PROVISIONAL = False                     # build from a provisional profile even when dm/games has one for the game (to test the guesses; the profile goes to PROFILE_OUT / <build folder>/profile)
 HEAP_CHECK = True                       # a provisional profile whose game has virtual address memory and sets a heap: boot it on the Mac until its heap request (a few seconds) to size the heap region; with virtual address memory, the address region check too (also for a derived profile)
@@ -1959,28 +1959,48 @@ def _parse_formats_stamp(lines, ident):
     return bad
 
 
+def directory_format_mismatches(root, progress=None):
+    """Check the same promised file signatures without packing a directory into another large image."""
+    files = sorted(p for p in root.rglob('*') if p.suffix.lower() in romfs_image.FORMAT_HEADS and p.is_file()
+                   and not any(part.startswith('._') for part in p.relative_to(root).parts))
+    bad = []
+    for k, path in enumerate(files):
+        if progress and not k % 4096: progress(k, len(files))
+        before = romfs_image.file_identity(path)
+        if not path.stat().st_size: continue
+        with path.open('rb') as stream: head = stream.read(4)
+        if romfs_image.file_identity(path) != before:
+            raise BuildError(f'RomFS file changed while checking file formats: {path}')
+        if not any(len(head) == 4 and all(h & m == w & m for h, w, m in zip(head, want, mask))
+                   for want, mask in romfs_image.FORMAT_HEADS[path.suffix.lower()]):
+            bad.append((path.relative_to(root).as_posix(), path.stat().st_size, head))
+    return bad
+
+
 def check_formats(dirs):
     """Each extracted image's files whose bytes do not start as their names promise (romfs_image.format_mismatches: a .zs file that is not a zstd stream) stop the build, as a damaged
     NSP does: a NUP or a dump folder carries no NCA hashes, so this is where its damage shows. ALLOW_DAMAGED lists them and goes on. A NUP of Ocarina of Time held three .zs
     textures beginning with 12,288 zero bytes; the game asked for one again on every pass of its background loader (412% CPU on the Mac; PR #1530). The result is kept beside
-    the image (RomFS.img.formats) with its file identity, so an unchanged image is not read again (Ocarina of Time: 102,185 .zs files, 16 s from a USB SSD)"""
-    for ver, img in ((ver, img) for ver, d in dirs.items() for img in [d / 'RomFS.img', *sorted((d / pack_nup.PROGRAMS).glob('*.img'))]):   # the other programs' RomFS too
+    the image (RomFS.img.formats) with its file identity, so an unchanged image is not read again (Ocarina of Time: 102,185 .zs files, 16 s from a USB SSD). Directory-backed RomFS uses the same signature rules and is checked each time, without a stale folder stamp."""
+    for ver, img in ((ver, img) for ver, d in dirs.items() for img in [d / ('RomFS.img' if (d / 'RomFS.img').is_file() else 'RomFS'), *sorted((d / pack_nup.PROGRAMS).glob('*.img'))]):   # the other programs' RomFS too
         stamp = img.with_name(img.name + '.formats')
         if img.parent.name == pack_nup.PROGRAMS: ver = f'{ver} program {img.stem}'
-        before = romfs_image.file_identity(img)
+        packed = not img.is_dir()
+        before = romfs_image.file_identity(img) if packed else None
         ident = json.dumps(before)
         try: lines = stamp.read_text().splitlines()
         except OSError: lines = []
-        bad = _parse_formats_stamp(lines, ident)
+        bad = _parse_formats_stamp(lines, ident) if packed else None
         if bad is None:
             PROG.add(1); PROG.stage(f'check {ver} files', step='reading file heads', unit='files')
-            bad = [(p, str(size), head.hex()) for p, size, head in romfs_image.format_mismatches(img, lambda done, total: PROG.set(done=done, total=total))]
-            try: after = romfs_image.file_identity(img)
+            scan = romfs_image.format_mismatches if packed else directory_format_mismatches
+            bad = [(p, str(size), head.hex()) for p, size, head in scan(img, lambda done, total: PROG.set(done=done, total=total))]
+            try: after = romfs_image.file_identity(img) if packed else None
             except OSError: after = None
             if after != before:
                 PROG.end(ok=False)
                 raise BuildError(f'{ver}: RomFS image changed while checking file formats: {img}')
-            atomic_text(stamp, '\n'.join([ident] + ['\t'.join(b) for b in bad]) + '\n')
+            if packed: atomic_text(stamp, '\n'.join([ident] + ['\t'.join(b) for b in bad]) + '\n')
             PROG.end(f'{len(bad)} damaged' if bad else 'ok')
         if not bad: continue
         rows = '\n'.join(f'  {p} ({int(size):,} bytes, starts {head or "(nothing)"})' for p, size, head in bad[:20]) + (f'\n  … {len(bad) - 20} more' if len(bad) > 20 else '')

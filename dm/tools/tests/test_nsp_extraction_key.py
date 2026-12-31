@@ -43,7 +43,8 @@ class Inputs(unittest.TestCase):
             else:   # another edition's RomFS: none of a registered profile's files
                 (out / 'ExeFS').mkdir(parents=True); (out / 'ExeFS/main').write_text(f'run {n}')
                 rom = self.tmp / f'romfs{n}'; (rom / 'CPK').mkdir(parents=True); (rom / 'CPK/ALL_ASIA.CPK').write_text(f'run {n}')
-                romfs_image.pack(rom, out / 'RomFS.img')
+                if '--romfs-image' in cmd: romfs_image.pack(rom, out / 'RomFS.img')
+                else: shutil.copytree(rom, out / 'RomFS')
         for cm in (mock.patch.object(nsp, 'run', run), mock.patch.object(nsp, 'PROGRAM_INDEX', 0), mock.patch.object(nsp, 'ALLOW_DAMAGED', False),
                    mock.patch.object(nsp, 'say', lambda *a, **k: None)):
             cm.__enter__(); self.addCleanup(cm.__exit__, None, None, None)
@@ -102,6 +103,15 @@ class Pages(Inputs):
 
 
 class Program(Inputs):
+    def test_easy_directory_extraction_passes_format_check_and_reuses_on_retry(self):
+        with mock.patch.object(nsp, 'ROMFS_IMAGE', False), mock.patch.object(nsp, 'PROG', mock.Mock()):
+            self.assertEqual(self.program(), 'run 1')
+            nsp.check_formats({'v65536': self.dst})
+            self.assertFalse((self.dst / 'RomFS.img').exists())
+            self.assertEqual(self.program(), 'run 1')
+            nsp.check_formats({'v65536': self.dst})
+            self.assertEqual(len(self.runs), 1)
+
     def test_the_same_inputs_reuse_the_image(self):
         self.assertEqual(self.program(), 'run 1')
         self.assertEqual(self.program(), 'run 1')

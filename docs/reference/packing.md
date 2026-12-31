@@ -1412,3 +1412,10 @@
 - **Fix:** An optional `graphics` key in `game.tsv` (`vulkan`, `nvn`, or `gl`; omitted = auto-detect) is passed through `build_ipa_from_nsp.py` `build_sources()` (included in the `RomFS.img.sources` memo key) into `profile_guess.py` `build_sources()` / `shader_sources()`. When `graphics vulkan` is set, `build_sources()` scans SPIR-V inputs even if `nvnBootstrapLoader` is imported, and `build_ipa_from_nsp.py` runs `vk_shaders.py`.
 - **Check:** `test_explicit_graphics_override` in `dm/tools/tests/test_profile_guess.py`.
 - **Found on:** [Mewgenics](../../dm/games/04009B802881A000/README.md#found-on-this-game) (`v0` / `1.1.21220`, SDL3 linking both `SDL_GPU NVN2` and `SDL_GPU Vulkan` with both `shaders/nvn` and `shaders/spirv` in RomFS).
+
+### Directory RomFS format checks looked for an image
+
+- **Symptom:** Easy 1.38.0 finishes extracting ExeFS/RomFS, then fails with `FileNotFoundError: extract/v0/RomFS.img`; retry reuses the extracted directory and fails again.
+- **Cause:** Easy explicitly selects directory-backed extraction for its content-transfer protocol, but the shared post-extraction format check always looked for the image used by the original CLI. The extracted directory was complete; the checker chose the wrong representation.
+- **Fix:** select the actual directory/image representation in `check_formats`. Directory-backed files use the same promised signature masks, check each file's identity across its header read, ignore Finder sidecars, and rescan on every preparation instead of using an unsafe directory timestamp. Preserve image validation/stamp invalidation and never pack a duplicate large image just to validate headers. Synthetic tests reproduce directory extraction, retry reuse, changed-content refusal and unchanged image behavior.
+- **Found on:** [Easy issue #70](https://github.com/nalancer08/nxnative-easy/issues/70), Super Mario Bros. Wonder 1.0.0; verified with synthetic files, without player files or keys.

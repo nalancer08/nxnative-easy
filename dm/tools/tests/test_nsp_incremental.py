@@ -2889,6 +2889,19 @@ class ExtractAocCleanup(unittest.TestCase):
 
 
 class CheckFormatsStamp(unittest.TestCase):
+    def test_directory_checks_signatures_and_does_not_reuse_a_stale_stamp(self):
+        vdir = self.tmp / 'loose'; rom = vdir / 'RomFS'; rom.mkdir(parents=True)
+        path = rom / 'a.zs'; path.write_bytes(b'\x28\xb5\x2f\xfd' + b'x' * 28)
+        (rom / '._a.zs').write_bytes(b'finder sidecar')
+        with mock.patch.object(nsp, 'PROG', mock.Mock()), mock.patch.object(nsp, 'ALLOW_DAMAGED', False):
+            nsp.check_formats({'v0': vdir})
+            self.assertFalse((vdir / 'RomFS.img').exists())
+            self.assertFalse((vdir / 'RomFS.formats').exists())
+            st = path.stat(); path.write_bytes(b'\0' * 32)
+            os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
+            with self.assertRaisesRegex(nsp.BuildError, 'v0: 1 file'):
+                nsp.check_formats({'v0': vdir})
+
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, self.tmp)
 
