@@ -660,7 +660,7 @@ class PackReuse(unittest.TestCase):
             (patched / f'{mod}.bin').write_bytes(f'{mod}-img'.encode())
             (patched / f'{mod}.tr.bin').write_bytes(f'{mod}-tr'.encode())
             (patched / f'{mod}.tr.idx').write_bytes(f'{mod}-idx'.encode())
-            (patched / f'{mod}.fixups.tsv').write_bytes(b'# ARCH\t32\n# TEXT_END\t1000\n')
+            (patched / f'{mod}.fixups.tsv').write_bytes(b'# ARCH\t32\n# TEXT_END\t1000\n# BUILD_ID\t' + b'1' * 32 + b'\n')
         for junk in ('._main.bin', '._main.tr.bin', '._main.tr.idx', '._main.fixups.tsv'):
             (patched / junk).write_bytes(b'appledouble')
         self.pack()
@@ -1611,7 +1611,7 @@ class App(unittest.TestCase):
                 (src / f'{mod}.bin').write_bytes(b'img')
                 (src / f'{mod}.tr.bin').write_bytes(b'tr')
                 (src / f'{mod}.tr.idx').write_bytes(b'idx')
-                (src / f'{mod}.fixups.tsv').write_bytes(b'# ARCH\t32\n')
+                (src / f'{mod}.fixups.tsv').write_bytes(b'# ARCH\t32\n# BUILD_ID\t' + b'1' * 32 + b'\n')
             app = self.tmp / 'Arm32.app'; shutil.rmtree(app, ignore_errors=True)
             a = types.SimpleNamespace(**vars(self.args)); a.patched = str(src); a.out = str(app)
             with contextlib.redirect_stdout(io.StringIO()):

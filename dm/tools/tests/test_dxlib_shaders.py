@@ -1,5 +1,6 @@
 """Unit tests for DxLib LZ-compressed GLSL extraction and DM_GLSLC_SERVE shader splitting."""
 import os
+import shlex
 import stat
 import struct
 import sys
@@ -130,7 +131,7 @@ class DxLibShadersTest(unittest.TestCase):
             mock_host = tdp / 'mock_dmhost.py'
             # Echo a deterministic sentinel payload for each (stage, src) request
             mock_host.write_text(
-                f'#!{sys.executable}\n'
+                f'#!/bin/sh\n\'\'\'exec\' {shlex.quote(sys.executable)} "$0" "$@"\n\' \'\'\'\n'
                 'import os, struct, sys\n'
                 'assert os.environ.get("DM_GLSLC_SERVE") == "1"\n'
                 'inp, out = sys.stdin.buffer, sys.stdout.buffer\n'

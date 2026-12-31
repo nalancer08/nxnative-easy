@@ -20,7 +20,7 @@ def content_identity(root):
     digest = hashlib.sha256()
 
     def visit(folder, prefix):
-        children = [(guest(folder, p.name) if p.name.startswith('.dm-case-') else p.name, p) for p in folder.iterdir() if p.name != '.DS_Store']
+        children = [(guest(folder, p.name) if p.name.startswith('.dm-case-') else p.name, p) for p in folder.iterdir() if p.name != '.DS_Store' and not p.name.startswith('._')]
         for name, p in sorted(children, key=lambda item: os.fsencode(item[0])):
             if p.is_symlink():
                 raise ValueError('Save continuity cannot identify linked game content')
@@ -43,6 +43,7 @@ def content_identity(root):
 def manifest(title, version, patched, romfs_root, aoc=None, programs=()):
     modules = {}
     for p in sorted(Path(patched).glob('*.fixups.tsv')):
+        if p.name.startswith('._'): continue   # Finder sidecars are not executable modules.
         match = re.search(r'^# BUILD_ID\s+([0-9a-fA-F]{32,64})\s*$', p.read_text(), re.M)
         if not match:
             raise ValueError(f'Missing original build ID: {p.name}')

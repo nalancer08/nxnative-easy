@@ -2,7 +2,7 @@
 """dm/tools/nvdisasm_shader.py on synthetic package records (no game files, and no NVIDIA tool: a stand-in nvdisasm): the shader found by key prefix and by file.bin:index,
 the instruction bytes given to nvdisasm for NVN2 and NVN graphics and compute stages and a VertexA / VertexB pair, the zero padding left out, and the code cut and
 disassembled again where nvdisasm stops at an illegal word."""
-import io, os, stat, struct, sys, tempfile, textwrap, unittest
+import io, os, shlex, stat, struct, sys, tempfile, textwrap, unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
@@ -102,7 +102,7 @@ class Disassemble(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name)
         tool = self.tmp / 'nvdisasm'
-        tool.write_text(f'#!{sys.executable}\n' + FAKE); tool.chmod(tool.stat().st_mode | stat.S_IXUSR)
+        tool.write_text(f'#!/bin/sh\n\'\'\'exec\' {shlex.quote(sys.executable)} "$0" "$@"\n\' \'\'\'\n' + FAKE); tool.chmod(tool.stat().st_mode | stat.S_IXUSR)
         patch = mock.patch.dict(os.environ, {'NVDISASM_SM86': str(tool), 'NVDISASM_SM53': str(tool)}); patch.start(); self.addCleanup(patch.stop)
 
     def test_runs_the_tool_on_the_code_without_its_zero_padding(self):
