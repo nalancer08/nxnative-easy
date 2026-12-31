@@ -1417,6 +1417,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - A ray-tracing game rebuilding a TLAS every frame triggers ~2 Metal residency-set commits per frame (`~645` commits / `39 ms` per 300 frames) with `as_tlas_sbt_make`'s `newBufferWithLength` at the top of residency additions and removals. → [RT TLAS SBT snapshot buffer pooling (`NvAsSbt`)](../reference/nvn-objects.md#rt-tlas-sbt-snapshot-buffer-pooling-nvassbt)
 - games that create and finalize temporary `NVNtexturePool` / `NVNsamplerPool` ranges every frame spend most of their main-thread CPU in `dpool_finalize` (`mtl_reg_tex` / `mtl_reg_samp`) and contend on `g_rmu` with the NVN queue replay thread (`encode_args_slow`). → [Batched descriptor-pool teardown with occupancy bitmaps](../reference/nvn-objects.md#batched-descriptor-pool-teardown-with-occupancy-bitmaps)
 - `pool-stats-tsan` reports a read in `__rx_commit_block_invoke` against `__copy_helper_block_e8_32s40s48s`, at offset 32 of the newly copied 64-byte block, before reaching any pool-table race. → [Private Metal feedback publication is absent from a ThreadSanitizer trace](../reference/nvn-objects.md#private-metal-feedback-publication-is-absent-from-a-threadsanitizer-trace)
+- `t_shmap_warm` measures a 2,072-byte `NvShader`, exceeding its unchanged 2,048-byte compact-instance budget after the latest cache fields were added. → [Redundant uniform-padding cache exceeds the compact shader budget](../reference/nvn-objects.md#redundant-uniform-padding-cache-exceeds-the-compact-shader-budget)
 
 ## Rendering
 

@@ -15100,7 +15100,7 @@ typedef struct {
     uint32_t tess_out_cp, tess_in_bytes, tess_md, tess_mask;   // a hull / domain shader rewritten for replay (dmsh_tess.py, nvn_tess.inc); tess_md / tess_mask: declared mode bits & presence mask (dmsh_tess.mode_bits_mask)
     uint32_t cbs_runs, ab_binst, vs_dev_gen;
     uint32_t ab_mtk_dim[3], ab_cs_dim[3];
-    uint32_t ub_fix_short[16], ub_fix_need[16];   // fixed-offset CBUF bindings with 4*fixw > 256: max short byte size ((need-1)&~255) and padded byte length
+    uint32_t ub_fix_need[16];   // fixed-offset CBUF padded byte lengths; max short size is derived as ((need-1)&~255), not stored again per shader
     uint16_t tf_stride[4];
     uint16_t mesh_threads, mesh_payload;   // an NVN2 task (1) or mesh (2) shader's workgroup threads and payload bytes (dmsh_meshstage.py)
     uint16_t dsr_ubo_mask, fb_texu_mask, ab_hu_mask, ab_cb_mask;
@@ -30776,7 +30776,6 @@ static __attribute__((noinline)) void ub_fix_init_sh(__unsafe_unretained NvShade
         if (b->kind == NVN_RB_CBUF && b->fixw > 64 && b->reg < 16 && n < 16) {
             uint32_t need = 4u * b->fixw;
             sh->ub_fix_reg[n] = (uint8_t)b->reg;
-            sh->ub_fix_short[n] = (need - 1u) & ~255u;
             sh->ub_fix_need[n] = need;
             n++;
         }
@@ -30817,7 +30816,7 @@ static __attribute__((noinline)) int ub_padded_prepare_sh_slow(__unsafe_unretain
         int reg = sh->ub_fix_reg[i];
         uint32_t need = sh->ub_fix_need[i];
         const p_bind_buf *u = &S.ubo[st][reg];
-        if (!u->addr || (u->size - 1u) >= sh->ub_fix_short[i]) continue;
+        if (!u->addr || (u->size - 1u) >= ((need - 1u) & ~255u)) continue;
         if (ub_pad_cache_find(u->addr, u->size, need, pgen)) continue;
         void *mb = NULL; uint64_t mo = 0, gpu = 0;
         uint64_t ul = cb_len(sh, reg, u->size);
@@ -30842,7 +30841,7 @@ static inline __attribute__((always_inline)) int ub_padded_prepare_sh(__unsafe_u
     const p_bind_buf *ubos = S.ubo[st];
     for (uint8_t i = 0; i < n; i++) {
         const p_bind_buf *u = &ubos[sh->ub_fix_reg[i]];
-        if (__builtin_expect(u->addr && (u->size - 1u) < sh->ub_fix_short[i], 0))
+        if (__builtin_expect(u->addr && (u->size - 1u) < ((sh->ub_fix_need[i] - 1u) & ~255u), 0))
             return ub_padded_prepare_sh_slow(sh, st, prepare);
     }
     return 0;

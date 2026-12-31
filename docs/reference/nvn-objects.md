@@ -1909,3 +1909,11 @@ The MKW NSP folder's `0400C3F00006E000-work/analysis/dirty-range-cache-20261117/
 - **Fix:** a sanitizer-only publication mutex bridges block construction/registration to callback entry in `rx_commit`. Release it before submitting the workload; acquire/release it before reading captures. No production synchronization, callback body, table access, assertion, sanitizer flag or suppression changes. Preprocessed production recording code is identical after removing the three no-op statements.
 - **Check:** the unchanged 400-round table test passes 807 assertions with ThreadSanitizer halt-on-error enabled. A separate deliberately unlocked writer to a table diagnostic count still triggers a real `mtl_pool_stats` data race (exit 66), proving table instrumentation remains active.
 - **Found on:** local M2 Max / macOS 27.3 validation of the December 31 engine integration; no player input or save involved.
+
+### Redundant uniform-padding cache exceeds the compact shader budget
+
+- **Symptom:** `t_shmap_warm` measures a 2,072-byte `NvShader`, exceeding its unchanged 2,048-byte compact-instance budget after the latest cache fields were added.
+- **Cause:** each shader stores both the fixed-read padded length and an array of short-binding thresholds that are always derived from that same length as `(need - 1) & ~255`. The latter 64-byte array duplicates immutable information.
+- **Fix:** keep the padded lengths and derive their thresholds at use sites. Initialization, fixed reads, GPU copies and zero padding keep the same comparisons; no new allocation or widened bound. The class measures 2,008 bytes.
+- **Check:** all 182 warm-map/cache checks pass, including the original size bound; `t_ub_padded` passes 18 checks in each of its three runtime modes, covering GPU-written short uniforms and draw/dispatch ordering.
+- **Found on:** December 31 native regression suite on M2 Max, shared by every game; the earlier representative runtime comparison remains applicable because the removed cache held exactly the same derived expression and was never mutated elsewhere.

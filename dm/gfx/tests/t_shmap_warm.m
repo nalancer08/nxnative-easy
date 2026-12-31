@@ -868,6 +868,7 @@ int main(void) { @autoreleasepool {
 
     // Compact NvShader size, lazy c[1] materialization / zero-bank sharing / content dedup, and ae==nil argument length.
     {
+        printf("NvShader instance size: %zu bytes\n", class_getInstanceSize([NvShader class]));
         EXPECT_EQ("NvShader compact instance size <= 2048 bytes", 1, class_getInstanceSize([NvShader class]) <= 2048);
 
         // Compact g_shmap table parses bytes without populating g_shmap dictionary, while explicit overrides in g_shmap win.
