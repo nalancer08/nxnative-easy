@@ -2530,6 +2530,33 @@ static void DuoRumbleSink(const dm_haptic_state *state) { gDuoRumble = state->mo
     XCTAssertFalse(dm_pad_custom_changed());
 }
 
+- (void)testRenderTouchControlsAndEditorOnDeviceBounds {
+    UIViewController *root=[self harnessRootViewController];
+    CGRect bounds=root.view.bounds;
+    XCTAssertGreaterThan(bounds.size.width,300);
+    DmLayout layout=dm_layout(bounds,root.view.safeAreaInsets,NO,CGRectNull,DM_PICTURE_16_9);
+    UIView *pad=[self attachedPadForBounds:bounds layout:layout];
+    [pad setTapMode:NO]; [self flushMainQueue]; [pad layoutIfNeeded];
+    CALayer *controls=[pad valueForKey:@"_controls"];
+    XCTAssertFalse(controls.hidden);
+    for (NSString *name in @[@"Touch controls",@"Control editor"]) {
+        if ([name isEqual:@"Control editor"]) {
+            [pad toggleEditor]; [pad layoutIfNeeded]; [self flushMainQueue]; [pad layoutIfNeeded];
+            UIButton *profile=[pad valueForKey:@"_profileButton"];
+            XCTAssertGreaterThan(profile.currentTitle.length,0u,@"The selected profile must have a visible name");
+        }
+        UIGraphicsImageRenderer *renderer=[[UIGraphicsImageRenderer alloc] initWithSize:bounds.size];
+        UIImage *image=[renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+            [UIColor.blackColor setFill]; UIRectFill(bounds);
+            (void)context; [pad drawViewHierarchyInRect:bounds afterScreenUpdates:YES];
+        }];
+        XCTAttachment *attachment=[XCTAttachment attachmentWithImage:image];
+        attachment.name=name; attachment.lifetime=XCTAttachmentLifetimeKeepAlways;
+        [self addAttachment:attachment];
+    }
+    [pad cancelEdit];
+}
+
 - (void)testSavedLayoutNamespaceSurvivesTapDockingAndRelaunch {
     NSUserDefaults *d=NSUserDefaults.standardUserDefaults;
     [d setObject:@0 forKey:@"DmPadLayout"];
@@ -2556,8 +2583,24 @@ static void DuoRumbleSink(const dm_haptic_state *state) { gDuoRumble = state->mo
     XCTAssertEqual(duo_harness_input().buttons,DM_BTN_A);
     [pad toggleEditor];
     XCTAssertEqual(duo_harness_input().buttons,0u);
+    XCTAssertTrue([[pad valueForKey:@"_editing"] boolValue]);
+    UIView *tools=[pad valueForKey:@"_tools"];
+    XCTAssertFalse(tools.hidden);
+    [self flushMainQueue];
+    XCTAssertTrue([[pad valueForKey:@"_editing"] boolValue]);
+    CGPoint original=[self controlCenterNamed:@"A" inPad:pad];
+    DuoFakeTouch *drag=[self touchAt:original time:1];
+    [self beginTouches:@[drag] onPad:pad];
+    [self moveTouch:drag to:CGPointMake(original.x-30,original.y) onPad:pad];
+    [self endTouches:@[drag] onPad:pad cancelled:NO];
+    [pad layoutIfNeeded];
+    CGPoint draft=[self controlCenterNamed:@"A" inPad:pad];
+    XCTAssertGreaterThan(fabs(draft.x-original.x),1);
     [keyboard.keyboardInput setKey:GCKeyCodeKeyK pressed:YES];
-    XCTAssertTrue([[pad valueForKey:@"editing"] boolValue]);
+    [self flushMainQueue]; [pad layoutIfNeeded];
+    XCTAssertFalse(tools.hidden);
+    XCTAssertTrue([[pad valueForKey:@"_editing"] boolValue]);
+    XCTAssertEqualWithAccuracy([self controlCenterNamed:@"A" inPad:pad].x,draft.x,0.01);
     XCTAssertEqual(duo_harness_input().buttons,0u);
     [pad cancelEdit];
     [keyboard.keyboardInput setKey:GCKeyCodeKeyJ pressed:NO];

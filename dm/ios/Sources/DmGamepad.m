@@ -1122,6 +1122,9 @@ static void placeLabel(CATextLayer *t, CGPoint c, CGFloat fs) {
 }
 - (void)toggleEditor {
     if (_editing) { _tools.hidden = !_tools.hidden; return; }
+    // Opening the editor is an explicit return to the touch controls. A stale
+    // keyboard-hide flag or queued controller snapshot must not discard drafts.
+    _kbHidden=NO; [self updateControlsVisibility];
     _editWasTap = _tap;
     if (_tap) { _tap=NO; [self loadControls]; [self applyLayout]; }
     [self reset]; kbd_reset(); _editing=YES; _controls.hidden=NO; _selected=B_A; _tools.hidden=NO;
@@ -1154,10 +1157,9 @@ static void placeLabel(CATextLayer *t, CGPoint c, CGFloat fs) {
 
 - (void)updateControlsVisibility {
     BOOL hidden = _padConnected || _kbHidden;
-    if (hidden && _editing) [self cancelEdit];
     if (_padOff == hidden) return;
     _padOff = hidden;
-    _controls.hidden = hidden;
+    _controls.hidden = hidden && !_editing;
     if (hidden && !_tap) [self reset];
     [self setNeedsLayout];   // recheck the movable gear against visible/hidden controls
 }
@@ -1448,7 +1450,6 @@ static void pads_reread(void) {
     BOOL any = g_merge ? pads_merged(gone) : pads_slotted(gone);
     dispatch_async(dispatch_get_main_queue(), ^{
         if (self->_padConnected && !any) self->_kbHidden = NO;
-        if (self->_editing) [self cancelEdit];
         self->_padConnected = any;
         [self updateControlsVisibility];
     });   // the touch gamepad hides while any controller is connected or after a mapped keyboard key press; recheck the gear when controls return
