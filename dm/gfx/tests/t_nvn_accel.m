@@ -466,7 +466,7 @@ static int run(void) { @autoreleasepool {
         memcpy((void *)(uintptr_t)xverts, xpts, sizeof xpts);
         float xform_rows[12] = {1,0,0,2, 0,1,0,0, 0,0,1,3};
         uint64_t xform_buf = guest_buffer(48);
-        memcpy((void *)(uintptr_t)xform_buf, xform_rows, sizeof xform_rows);
+        memset((void *)(uintptr_t)xform_buf, 0, sizeof xform_rows);
         nvn_as_geometry xtri = {.type=1,.triangles={.vertices=xverts,.vertex_count=3,.vertex_format=NVN_FORMAT_RGB32F,
             .vertex_stride=12,.indices=indices,.index_count=3,.index_type=2,.flags=1,.transform=xform_buf}};
         nvn_as_build xblas = storage(&xtri, 0x22);
@@ -479,6 +479,8 @@ static int run(void) { @autoreleasepool {
         nvn_as_geometry xtop_g = {.type=3,.instances={.address=xinst_buf,.count=2}};
         nvn_as_build xtop = storage(&xtop_g, 0);
         begin();
+        // The matrix lands during replay, so a CPU-side transpose would see zeroes.
+        h_nvnCommandBufferUpdateUniformBuffer(&commands,xform_buf,sizeof xform_rows,0,sizeof xform_rows,xform_rows);
         record_build(&xblas, NULL); record_build(&xtop, NULL); bind_as(8, 13, xtop.destination);
         replay(end());
         ray_input xrays[] = {ray_at(2, 1), ray_at(0, 1)};

@@ -132,3 +132,10 @@ kernel void bake_triangles(device const uchar *verts [[buffer(0)]],
 kernel void clamp_u64(device ulong *val [[buffer(0)]], constant ulong &lo [[buffer(1)]], uint i [[thread_position_in_grid]]) {
     if (i == 0u && *val < lo) *val = lo;
 }
+
+// Triangle geometry transforms have the same packed 3x4 guest ABI as instances.
+// Older AS builders need packed column-major 4x3, without a CPU readback.
+kernel void triangle_transform(device const uint *src [[buffer(0)]], device uint *dst [[buffer(1)]],
+                               uint i [[thread_position_in_grid]]) {
+    if (i < 12u) dst[i] = src[(i % 3u) * 4u + i / 3u];
+}

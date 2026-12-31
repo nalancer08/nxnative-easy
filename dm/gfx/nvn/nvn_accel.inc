@@ -297,8 +297,8 @@ static uint64_t as_meta_layout(const nvn_as_build *b, uint64_t *tri_idx_off, uin
     return (blk_off + blocks * 128ull + 255ull) & ~255ull;
 }
 static id<MTLComputePipelineState> as_kernel(int kind) {
-    static id<MTLComputePipelineState> ps[4];
-    static NSString *const names[4] = {@"indices8", @"instances", @"bake_triangles", @"clamp_u64"};
+    static id<MTLComputePipelineState> ps[5];
+    static NSString *const names[5] = {@"indices8", @"instances", @"bake_triangles", @"clamp_u64", @"triangle_transform"};
     if (!ps[kind]) { NSError *e=nil; id<MTLLibrary> lib=host_lib_from(g_comp4,"accel",&e); id<MTLFunction> f=[lib newFunctionWithName:names[kind]];
         ps[kind]=f?dev_cps(f, &e):nil;
         if(!ps[kind]) MDIE("[RED] acceleration-structure conversion pipeline: %s", e.localizedDescription.UTF8String);
@@ -466,7 +466,16 @@ static MTLAccelerationStructureDescriptor *as_descriptor(const nvn_as_build *b, 
                 MTLAccelerationStructureTriangleGeometryDescriptor *d=[MTLAccelerationStructureTriangleGeometryDescriptor descriptor];
                 d.vertexFormat=vfmt; d.vertexStride=vstride; d.triangleCount=tris; d.opaque=opaque; d.allowDuplicateIntersectionFunctionInvocation=allowDup;
                 if(vr.buffer) { d.vertexBuffer=vr.buffer; d.vertexBufferOffset=vr.offset; }
-                if(tr.buffer) { d.transformationMatrixBuffer=tr.buffer; d.transformationMatrixBufferOffset=tr.offset; d.transformationMatrixLayout=MTLMatrixLayoutRowMajor; }
+                if(tr.buffer) {
+                    // Apple7/8 AS builders accept only packed column-major 4x3.
+                    // Convert on the GPU: preceding shaders/inline writes may own the matrix.
+                    id<MTLBuffer> out; size_t oo=arena_alloc(48,&out);
+                    id<MTL4ComputeCommandEncoder> e=dispatch_enc();
+                    enc_c_pso(e,as_kernel(4)); enc_c_args(e,tr.gpu,0); enc_c_args(e,out.gpuAddress+oo,1);
+                    enc_c_dispatch(e,MTLSizeMake(1,1,1),MTLSizeMake(12,1,1)); blit_barrier();
+                    d.transformationMatrixBuffer=out; d.transformationMatrixBufferOffset=oo;
+                    d.transformationMatrixLayout=MTLMatrixLayoutColumnMajor;
+                }
                 if(t->index_count) { d.indexType=itype; if(ir.buffer) { d.indexBuffer=ir.buffer; d.indexBufferOffset=ir.offset; } }
                 [geometries addObject:d];
             } else {
