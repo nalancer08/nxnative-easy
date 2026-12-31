@@ -4,7 +4,7 @@ Read this file when resuming, then check Git status and public release metadata.
 
 ## Release source — 2026-12-31
 
-Easy 1.39.0/build 68 targets original main 2b815c3acc72, 1,307 commits beyond 52f772374; PR #93. Catalog: 790 standalone applications (695 Switch / 95 Switch 2), 327 added applications and 12 added internal program profiles. Preserve canonical main and original authorship. Final source/tag/signature and public updater proof belong to external `maintenance-20261231/release-final` receipts; this paragraph alone does not establish shipping.
+Easy 1.39.1/build 69 targets original main 2b815c3acc72, 1,307 commits beyond 52f772374; PR #93. Catalog: 790 standalone applications (695 Switch / 95 Switch 2), 327 added applications and 12 added internal program profiles. Preserve canonical main and original authorship. Final source/tag/signature and public updater proof belong to external `maintenance-20261231/release-final` receipts; this paragraph alone does not establish shipping.
 
 Retained: Easy immutable cloud graphs, explicit divergent copies, two-folder recovery, identities, directory transfer, named four-profile editor, source-matched native inspection and portable source/runtime separation. New universal Mac host uses signed GameData bundles; keep both legacy/new output recognition. iOS clean quit waits for snapshot completion; no persistent iOS flock across suspension. Original mutable/pruned sync remains excluded.
 
