@@ -79,3 +79,32 @@ class VariantStartup(unittest.TestCase):
         result = self.boot()
         self.assertEqual(result.returncode, 1)
         self.assertIn('missing its settings or game data', result.stderr)
+
+    def test_packed_mods_follow_the_variant_and_a_set_overlay(self):
+        (self.variant / 'romfs').mkdir(parents=True)
+        (self.variant / 'env.txt').write_text('DM_FPS_TARGET=0\n')
+        for name in ('001', '000'): (self.app / 'mods' / name).mkdir(parents=True)
+        (self.app / 'mods/.DS_Store').write_text('')
+        result = self.boot(DM_ROMFS_OVERLAY='/other-mod')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        mods = self.app / 'mods'
+        self.assertIn(f'DM_ROMFS_OVERLAY={self.variant / "romfs"}:/other-mod:{mods / "000"}:{mods / "001"}', result.stdout.splitlines())
+
+    def test_packed_mods_alone(self):
+        (self.app / 'mods/000').mkdir(parents=True)
+        result = self.boot()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f'DM_ROMFS_OVERLAY={self.app / "mods/000"}', result.stdout.splitlines())
+
+    def test_dedicated_ios_launcher_keys_and_pad_map(self):
+        (self.doc / 'env.txt').write_text(
+            'DM_USER=2\nDM_LAN_PEERS=10.0.0.2\nDM_SAVE_SYNC=/tmp/sync\nDM_PAD_MAP=A=B\n'
+        )
+        env = {key: value for key, value in os.environ.items() if not key.startswith('DM_')}
+        keys = ('DM_USER', 'DM_LAN_PEERS', 'DM_SAVE_SYNC', 'DM_PAD_MAP')
+        result = subprocess.run([str(self.exe), str(self.doc), str(self.app), *keys],
+                                text=True, capture_output=True, env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), [
+            'DM_USER=', 'DM_LAN_PEERS=', 'DM_SAVE_SYNC=', 'DM_PAD_MAP=A=B',
+        ])

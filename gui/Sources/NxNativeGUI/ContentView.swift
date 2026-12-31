@@ -10,8 +10,10 @@ struct ContentView: View {
     @State private var showMoreBuildOptions = false
     @State private var showBuildLogs = false
     @State private var isDropTargeted = false
-    @State private var gameToClean: GameBundle?
-    @State private var gameWithoutSavedBuild: GameBundle?
+    @State private var cleanConfirmation: (game: GameBundle, target: CleanableBuildTarget)?
+    @State private var gameToTrash: GameBundle?
+    @State private var missingSourceGame: (game: GameBundle, path: String)?
+    @State private var rebuildBatchReport: RebuildBatchReport?
 
     private var filteredGames: [GameBundle] {
         guard !searchText.isEmpty else { return state.games }
@@ -36,16 +38,26 @@ struct ContentView: View {
         }
         .navigationTitle("nxnative")
         .toolbar {
-            ToolbarItemGroup(placement: .automatic) {
-                environmentToolbarButton
+            if state.updateStatus.availableRelease != nil {
+                ToolbarItem(placement: .automatic) {
+                    updateToolbarButton
+                }
+            }
 
+            ToolbarItem(placement: .automatic) {
+                environmentToolbarButton
+            }
+
+            ToolbarItem(placement: .automatic) {
                 Button {
                     state.refreshLibrary()
                 } label: {
                     Label("Refresh", systemImage: "arrow.clockwise")
                 }
                 .help("Rescan built Mac games")
+            }
 
+            ToolbarItem(placement: .automatic) {
                 Button {
                     state.showingSettingsSheet = true
                 } label: {
@@ -78,6 +90,12 @@ struct ContentView: View {
             }
             .frame(minWidth: 580, idealWidth: 640, minHeight: 460, idealHeight: 520)
         }
+        .sheet(isPresented: $state.showingUpdateSheet) {
+            AppUpdateSheetView(state: state) {
+                state.showingUpdateSheet = false
+            }
+            .frame(minWidth: 460, idealWidth: 500, minHeight: 230, idealHeight: 260)
+        }
         .alert("Unable to Launch Game", isPresented: Binding(
             get: { state.launchErrorMessage != nil },
             set: { if !$0 { state.launchErrorMessage = nil } }
@@ -86,13 +104,49 @@ struct ContentView: View {
         } message: {
             Text(state.launchErrorMessage ?? "")
         }
-        .alert("No saved build settings", isPresented: Binding(
-            get: { gameWithoutSavedBuild != nil },
-            set: { if !$0 { gameWithoutSavedBuild = nil } }
+        .alert("Unable to Move App to Trash", isPresented: Binding(
+            get: { state.trashError != nil },
+            set: { if !$0 { state.trashError = nil } }
         )) {
-            Button("OK") { gameWithoutSavedBuild = nil }
+            Button("Reveal .app in Finder") {
+                if let game = state.trashError?.game {
+                    NSWorkspace.shared.activateFileViewerSelecting([game.appURL])
+                }
+                state.trashError = nil
+            }
+            Button("OK", role: .cancel) { state.trashError = nil }
         } message: {
-            Text("\(gameWithoutSavedBuild?.name ?? "This game") was not built from this app yet. Build it once from the builder (Input: its NUP file or NSP folder); after that, Rebuild uses the same settings.")
+            Text(state.trashError?.message ?? "")
+        }
+        .alert("Unable to Change Icon", isPresented: Binding(
+            get: { state.iconChangeError != nil && state.selectedGameForSheet == nil },
+            set: { if !$0 { state.iconChangeError = nil } }
+        )) {
+            Button("OK", role: .cancel) { state.iconChangeError = nil }
+        } message: {
+            Text(state.iconChangeError?.message ?? "")
+        }
+        .alert("Saved source not found", isPresented: Binding(
+            get: { missingSourceGame != nil },
+            set: { if !$0 { missingSourceGame = nil } }
+        )) {
+            Button("Choose Source…") {
+                if let item = missingSourceGame {
+                    missingSourceGame = nil
+                    pickSourceAndRebuild(item.game)
+                }
+            }
+            Button("Cancel", role: .cancel) { missingSourceGame = nil }
+        } message: {
+            Text("\(missingSourceGame?.game.name ?? "This game")'s saved source path does not exist:\n\(missingSourceGame?.path ?? "")\n\nConnect the drive or choose its new location.")
+        }
+        .alert(rebuildBatchReport?.alertTitle ?? "Rebuild All", isPresented: Binding(
+            get: { rebuildBatchReport != nil },
+            set: { if !$0 { rebuildBatchReport = nil } }
+        )) {
+            Button("OK") { rebuildBatchReport = nil }
+        } message: {
+            Text(rebuildBatchReport?.alertMessage ?? "")
         }
         .alert("Clean Build Folder", isPresented: Binding(
             get: { state.cleanMessage != nil },
@@ -102,20 +156,80 @@ struct ContentView: View {
         } message: {
             Text(state.cleanMessage ?? "")
         }
-        .confirmationDialog("Delete the build folder of \(gameToClean?.name ?? "")?", isPresented: Binding(
-            get: { gameToClean != nil },
-            set: { if !$0 { gameToClean = nil } }
+        .confirmationDialog("Delete the build folder of \(cleanConfirmation?.game.name ?? "")?", isPresented: Binding(
+            get: { cleanConfirmation != nil },
+            set: { if !$0 { cleanConfirmation = nil } }
         ), titleVisibility: .visible) {
             Button("Delete Build Folder", role: .destructive) {
-                if let game = gameToClean { state.cleanBuildFolder(titleID: game.titleID, name: game.name) }
-                gameToClean = nil
+                if let item = cleanConfirmation {
+                    state.cleanBuildFolder(titleID: item.game.titleID, name: item.game.name, expectedTarget: item.target)
+                }
+                cleanConfirmation = nil
             }
         } message: {
-            Text("\(gameToClean.flatMap { state.cleanableBuildFolder(for: $0)?.path } ?? "")\n\nThe app keeps working. The next build or Rebuild makes the folder again, from extraction on, so it takes longer.")
+            Text("\(cleanConfirmation?.target.folder.path ?? "")\n\nThe app keeps working. The next build or Rebuild makes the folder again, from extraction on, so it takes longer.")
+        }
+        .confirmationDialog("Move \(gameToTrash?.name ?? "") to Trash?", isPresented: Binding(
+            get: { gameToTrash != nil },
+            set: { if !$0 { gameToTrash = nil } }
+        ), titleVisibility: .visible) {
+            Button("Move to Trash", role: .destructive) {
+                if let game = gameToTrash { state.trashGame(game) }
+                gameToTrash = nil
+            }
+        } message: {
+            Text("\(gameToTrash?.appURL.path ?? "")\n\nMoves the .app bundle to the Trash. Your saves, cheats, and settings in Application Support are kept.")
         }
     }
 
-    // MARK: - Toolbar Environment Status Pill
+    // MARK: - Toolbar Status Pills
+
+    @ViewBuilder
+    private var updateToolbarButton: some View {
+        switch state.updateStatus {
+        case .available(let release):
+            Button {
+                state.showingUpdateSheet = true
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.down.circle.fill")
+                    Text("Update Available")
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .help("Version \(release.version) of NxNative.app is available")
+        case .downloading(_, let frac, _, _):
+            Button {
+                state.showingUpdateSheet = true
+            } label: {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.mini)
+                    Text(frac.map { "Updating \(Int(($0 * 100).rounded()))%" } ?? "Updating…")
+                }
+            }
+            .help("Downloading NxNative.app update")
+        case .installing:
+            Button {
+                state.showingUpdateSheet = true
+            } label: {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.mini)
+                    Text("Installing…")
+                }
+            }
+        case .readyToOpenDMG:
+            Button {
+                state.showingUpdateSheet = true
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "shippingbox.fill").foregroundStyle(.green)
+                    Text("Open Update DMG")
+                }
+            }
+        case .idle, .checking, .upToDate, .failed:
+            EmptyView()
+        }
+    }
 
     private var environmentToolbarButton: some View {
         Button {
@@ -124,7 +238,7 @@ struct ContentView: View {
             }
         } label: {
             HStack(spacing: 6) {
-                if state.isCheckingHealth || state.isRepairing {
+                if state.isPreparingBundledRepo || state.isCheckingHealth || state.isRepairing {
                     ProgressView().controlSize(.mini)
                     Text(state.isRepairing ? "Repairing…" : "Checking…")
                 } else if state.environmentIssueCount == 0 && !state.healthChecks.isEmpty {
@@ -183,7 +297,7 @@ struct ContentView: View {
                             Label("Recheck", systemImage: "arrow.clockwise")
                         }
                         .controlSize(.small)
-                        .disabled(state.isCheckingHealth)
+                        .disabled(state.isCheckingHealth || (state.isPreparingBundledRepo && state.repoRootURL == nil))
 
                         if state.environmentIssueCount == 0 {
                             Button {
@@ -286,6 +400,7 @@ struct ContentView: View {
     }
 
     private var environmentSubtitle: String {
+        if state.isPreparingBundledRepo { return "Preparing built-in nxnative build files…" }
         if state.isCheckingHealth { return "Checking Xcode, Metal toolchain, Homebrew tools, and Python packages…" }
         if state.isRepairing { return "Installing missing components…" }
         if state.healthChecks.isEmpty { return "Click Recheck to verify your Mac's build environment." }
@@ -321,7 +436,6 @@ struct ContentView: View {
                     }
                     .pickerStyle(.segmented)
                     .frame(width: 200)
-                    .disabled(state.isBuilding)
                 }
 
                 // Input & Keys row
@@ -333,9 +447,7 @@ struct ContentView: View {
                             .frame(width: 82, alignment: .leading)
                         TextField("Drop NSP/XCI/dump folder or Switch 2 .nup file here…", text: $state.buildConfig.inputPath)
                             .textFieldStyle(.roundedBorder)
-                            .disabled(state.isBuilding)
                         Button("Choose…") { pickInputPath() }
-                            .disabled(state.isBuilding)
                     }
 
                     HStack(spacing: 8) {
@@ -350,9 +462,7 @@ struct ContentView: View {
                             text: $state.buildConfig.keysPath
                         )
                         .textFieldStyle(.roundedBorder)
-                        .disabled(state.isBuilding)
                         Button("Choose…") { pickKeysFile() }
-                            .disabled(state.isBuilding)
                     }
                 }
 
@@ -376,17 +486,23 @@ struct ContentView: View {
                         } label: {
                             Label("Cancel Build", systemImage: "xmark.circle.fill")
                         }
-                        .buttonStyle(.borderedProminent)
-                    } else {
-                        Button {
-                            state.startBuild()
-                        } label: {
-                            Label("Build \(state.buildConfig.platform.shortName)", systemImage: "hammer.fill")
-                                .padding(.horizontal, 8)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(state.repoRootURL == nil || state.buildConfig.inputPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .help("Stop the running build; the queue goes on with the next")
                     }
+                    Button {
+                        state.startBuild()
+                    } label: {
+                        Label(state.isBuilderConfigQueued ? "Already Queued"
+                              : state.isBuildBusy ? "Add to Queue"
+                              : "Build \(state.buildConfig.platform.shortName)",
+                              systemImage: state.isBuilderConfigQueued ? "checkmark.circle"
+                              : state.isBuildBusy ? "text.badge.plus"
+                              : "hammer.fill")
+                            .padding(.horizontal, 8)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(state.repoRootURL == nil
+                              || state.buildConfig.inputPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                              || state.isBuilderConfigQueued)
                 }
 
                 if showMoreBuildOptions {
@@ -398,6 +514,11 @@ struct ContentView: View {
                 if state.isBuilding || state.buildExitStatus != nil {
                     Divider()
                     buildProgressInlineView
+                }
+
+                if !state.buildQueue.isEmpty || showFinishedBuilds {
+                    Divider()
+                    buildQueueView
                 }
             }
             .padding(8)
@@ -428,6 +549,14 @@ struct ContentView: View {
                 TextField("Optional NUP separate DLC folder (--aoc-dir)", text: $state.buildConfig.aocDir)
                     .textFieldStyle(.roundedBorder)
                 Button("Choose…") { pickFolderInto($state.buildConfig.aocDir) }
+            }
+            HStack(spacing: 8) {
+                Text("RomFS Mods")
+                    .font(.caption).foregroundStyle(.secondary).frame(width: 82, alignment: .leading)
+                TextField("Optional mod romfs folders, separated by : (--romfs-overlay)", text: $state.buildConfig.romfsOverlayDir)
+                    .textFieldStyle(.roundedBorder)
+                    .help("Each mod's romfs folder, packed into the app over the game's own files. Where two mods replace the same file, the first folder wins.")
+                Button("Add…") { pickRomFSOverlays() }
             }
             HStack(spacing: 8) {
                 Text("Custom Icon")
@@ -467,7 +596,58 @@ struct ContentView: View {
             }
             .font(.caption)
         }
-        .disabled(state.isBuilding)
+    }
+
+    private var showFinishedBuilds: Bool {
+        !state.finishedBuilds.isEmpty
+            && (state.finishedBuilds.count > 1 || state.isBuildBusy || state.buildExitStatus == nil)
+    }
+
+    /// The builds waiting behind the running one, and those finished this session.
+    private var buildQueueView: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !state.buildQueue.isEmpty {
+                HStack {
+                    Text("Up next (\(state.buildQueue.pending.count))").font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Button("Clear Queue") { state.clearQueue() }
+                        .controlSize(.small)
+                }
+                ForEach(state.buildQueue.pending) { job in
+                    HStack(spacing: 8) {
+                        Image(systemName: job.appPath == nil ? "hammer" : "arrow.triangle.2.circlepath")
+                            .foregroundStyle(.secondary)
+                        Text(job.title).lineLimit(1)
+                        Text(job.appPath == nil ? "build" : "rebuild")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        Button { state.removeQueued(job.id) } label: { Image(systemName: "xmark.circle") }
+                            .buttonStyle(.borderless)
+                            .help("Remove from the queue")
+                    }
+                    .font(.callout)
+                }
+            }
+            if showFinishedBuilds {
+                HStack {
+                    Text("Done").font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Button("Clear") { state.clearFinishedBuilds() }
+                        .controlSize(.small)
+                }
+                ForEach(state.finishedBuilds) { done in
+                    HStack(spacing: 8) {
+                        Image(systemName: done.succeeded ? "checkmark.circle.fill" : "xmark.octagon.fill")
+                            .foregroundStyle(done.succeeded ? .green : .red)
+                        Text(done.title).lineLimit(1)
+                        Text(done.summary).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+                        Spacer()
+                    }
+                    .font(.callout)
+                    .help(done.summary)
+                }
+            }
+        }
     }
 
     private var buildProgressInlineView: some View {
@@ -483,6 +663,9 @@ struct ContentView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     if let info = state.buildDetectedGame {
                         Text("\(info.name) (v\(info.version))")
+                            .font(.subheadline.weight(.semibold))
+                    } else if let current = state.currentBuild {
+                        Text(current.title)
                             .font(.subheadline.weight(.semibold))
                     }
                     if state.isBuilding {
@@ -563,6 +746,8 @@ struct ContentView: View {
                     TextField("Search…", text: $searchText)
                         .textFieldStyle(.roundedBorder)
                         .frame(width: 190)
+
+                    rebuildAllControl
                 }
 
                 Button {
@@ -580,7 +765,17 @@ struct ContentView: View {
                 .controlSize(.small)
             }
 
-            if state.games.isEmpty {
+            if state.games.isEmpty && state.isScanningLibrary {
+                GroupBox {
+                    VStack(spacing: 8) {
+                        ProgressView()
+                        Text("Scanning for built Mac games…")
+                            .font(.subheadline.weight(.medium))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 24)
+                }
+            } else if state.games.isEmpty {
                 GroupBox {
                     VStack(spacing: 8) {
                         Image(systemName: "square.grid.2x2")
@@ -604,22 +799,113 @@ struct ContentView: View {
             } else {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 200, maximum: 240), spacing: 14)], spacing: 14) {
                     ForEach(filteredGames) { game in
+                        let rebuilding = state.isRebuilding(game)
+                        let queued = state.isRebuildQueued(game)
+                        let trashing = state.trashingGameIDs.contains(game.id)
+                        let changingIcon = state.changingIconGameIDs.contains(game.id)
                         SimpleGameCard(
                             game: game,
+                            iconRevision: state.iconRevisions[game.id] ?? 0,
                             isRunning: state.runningGameIDs.contains(game.id),
+                            isStopping: state.stoppingGameIDs.contains(game.id),
+                            isRebuilding: rebuilding,
+                            isChangingIcon: changingIcon,
                             freshness: state.freshness[game.id],
-                            canClean: !state.isBuilding && state.cleanableBuildFolder(for: game) != nil,
-                            canRebuild: !state.isBuilding && !state.runningGameIDs.contains(game.id),
+                            canClean: !state.isBuildBusy && state.cleanableBuildFolder(for: game) != nil,
+                            canRebuild: !state.runningGameIDs.contains(game.id) && !rebuilding && !queued && !trashing && !changingIcon,
+                            canChangeIcon: state.canChangeIcon(game),
+                            canRemoveFromLibrary: state.canRemoveFromLibrary(game),
+                            canTrash: state.canTrash(game),
+                            rebuildLabel: rebuilding ? "Rebuilding…"
+                                : queued ? "Rebuild (queued)"
+                                : state.isBuildBusy ? "Queue Rebuild"
+                                : state.freshness[game.id]?.needsRebuild == true ? "Rebuild (shaders out of date)" : "Rebuild",
                             onPlay: { state.launchGame(game) },
                             onStop: { state.stopGame(game) },
                             onConfigure: { state.selectedGameForSheet = game },
+                            onChangeIcon: {
+                                if let imageURL = pickGameIconImage(for: game.name) {
+                                    state.changeIcon(of: game, to: imageURL)
+                                }
+                            },
                             onReveal: { NSWorkspace.shared.activateFileViewerSelecting([game.appURL]) },
-                            onClean: { gameToClean = game },
-                            onRebuild: { if !state.rebuild(game) { gameWithoutSavedBuild = game } }
+                            onClean: {
+                                if let target = state.cleanableBuildTarget(for: game) {
+                                    cleanConfirmation = (game, target)
+                                }
+                            },
+                            onRebuild: { handleRebuild(game) },
+                            onRemoveFromLibrary: { state.removePinnedApp(game) },
+                            onTrash: { gameToTrash = game }
                         )
                     }
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private var rebuildAllControl: some View {
+        let outdatedCount = state.outdatedGames.count
+        let anyIdle = state.games.contains {
+            !state.runningGameIDs.contains($0.id) && !state.isRebuilding($0) && !state.isRebuildQueued($0)
+        }
+        if outdatedCount > 0 {
+            Menu {
+                Button("Rebuild Outdated (\(outdatedCount))") {
+                    triggerRebuildAll(outdatedOnly: true)
+                }
+                Button("Rebuild All (\(state.games.count))") {
+                    triggerRebuildAll(outdatedOnly: false)
+                }
+            } label: {
+                Label("Rebuild Outdated (\(outdatedCount))", systemImage: "arrow.triangle.2.circlepath")
+            } primaryAction: {
+                triggerRebuildAll(outdatedOnly: true)
+            }
+            .controlSize(.small)
+            .tint(.orange)
+            .disabled(state.repoRootURL == nil || !anyIdle)
+            .help("Rebuild all outdated games, or open the menu to rebuild every game")
+        } else {
+            Button {
+                triggerRebuildAll(outdatedOnly: false)
+            } label: {
+                Label("Rebuild All", systemImage: "arrow.triangle.2.circlepath")
+            }
+            .controlSize(.small)
+            .disabled(state.repoRootURL == nil || !anyIdle)
+            .help("Queue a rebuild for every game with saved build settings")
+        }
+    }
+
+    private func handleRebuild(_ game: GameBundle) {
+        switch state.rebuild(game) {
+        case .queued, .running:
+            break
+        case .noSavedBuild:
+            pickSourceAndRebuild(game)
+        case .missingInput(let path):
+            missingSourceGame = (game, path)
+        }
+    }
+
+    private func pickSourceAndRebuild(_ game: GameBundle) {
+        let panel = NSOpenPanel()
+        panel.title = "Choose Source Folder or .nup File for \(game.name)"
+        panel.message = "Select the NSP/XCI folder, dump folder, existing build folder, or Switch 2 .nup file for \(game.name). nxnative will remember it for future rebuilds."
+        panel.prompt = "Rebuild"
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = true
+        if panel.runModal() == .OK, let url = panel.url {
+            _ = state.rebuild(game, withInputPath: url.path)
+        }
+    }
+
+    private func triggerRebuildAll(outdatedOnly: Bool) {
+        let report = state.rebuildAll(outdatedOnly: outdatedOnly)
+        if report.needsUserNotice {
+            rebuildBatchReport = report
         }
     }
 
@@ -673,6 +959,19 @@ struct ContentView: View {
         if panel.runModal() == .OK, let url = panel.url { binding.wrappedValue = url.path }
     }
 
+    private func pickRomFSOverlays() {
+        let panel = NSOpenPanel()
+        panel.title = "Add RomFS Mod Folders"
+        panel.message = "Select each mod's romfs folder. Folders are added after those already listed; the first one wins where two replace the same file."
+        panel.prompt = "Add"
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        if panel.runModal() == .OK {
+            state.buildConfig.addRomFSOverlays(panel.urls.map(\.path))
+        }
+    }
+
     private func pickFileInto(_ binding: Binding<String>) {
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
@@ -688,7 +987,7 @@ struct ContentView: View {
         panel.allowsMultipleSelection = true
         panel.allowedContentTypes = [.applicationBundle]
         if panel.runModal() == .OK {
-            for url in panel.urls { _ = state.addAppBundle(at: url) }
+            _ = state.addAppBundles(at: panel.urls)
         }
     }
 
@@ -713,9 +1012,9 @@ struct ContentView: View {
                     if ext == "app" {
                         _ = state.addAppBundle(at: url)
                     } else if ext == "keys" {
-                        if !state.isBuilding { state.buildConfig.keysPath = url.path }
+                        state.buildConfig.keysPath = url.path
                     } else {
-                        if !state.isBuilding { state.buildConfig.inputPath = url.path }
+                        state.buildConfig.inputPath = url.path
                     }
                 }
             }
@@ -735,24 +1034,47 @@ struct ContentView: View {
 
 private struct SimpleGameCard: View {
     let game: GameBundle
+    let iconRevision: Int
     let isRunning: Bool
+    let isStopping: Bool
+    let isRebuilding: Bool
+    let isChangingIcon: Bool
     let freshness: AppFreshness?
     let canClean: Bool
     let canRebuild: Bool
+    let canChangeIcon: Bool
+    let canRemoveFromLibrary: Bool
+    let canTrash: Bool
+    let rebuildLabel: String
     let onPlay: () -> Void
     let onStop: () -> Void
     let onConfigure: () -> Void
+    let onChangeIcon: () -> Void
     let onReveal: () -> Void
     let onClean: () -> Void
     let onRebuild: () -> Void
+    let onRemoveFromLibrary: () -> Void
+    let onTrash: () -> Void
     @State private var isHovering = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             ZStack(alignment: .topTrailing) {
-                GameArtworkView(iconURL: game.iconURL, size: 96)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 12)
+                GameArtworkView(
+                    iconURL: game.iconURL,
+                    iconModificationDate: game.iconModificationDate,
+                    revision: iconRevision,
+                    size: 96
+                )
+                .overlay {
+                    if isChangingIcon {
+                        RoundedRectangle(cornerRadius: 96 * 0.18, style: .continuous)
+                            .fill(.black.opacity(0.45))
+                            .overlay { ProgressView().controlSize(.small).colorScheme(.dark) }
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.top, 12)
 
                 if let freshness, let badge = FreshnessBadge(freshness) {
                     badge
@@ -762,12 +1084,12 @@ private struct SimpleGameCard: View {
 
                 HStack(spacing: 4) {
                     if isRunning {
-                        Text("Running")
+                        Text(isStopping ? "Stopping…" : "Running")
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
-                            .background(.green, in: Capsule())
+                            .background(isStopping ? .orange : .green, in: Capsule())
                     }
                     Text(game.isSwitch2 ? "SW2" : "SW1")
                         .font(.caption2.weight(.semibold))
@@ -794,7 +1116,7 @@ private struct SimpleGameCard: View {
             HStack(spacing: 6) {
                 if isRunning {
                     Button(role: .destructive, action: onStop) {
-                        Label("Stop", systemImage: "stop.fill").frame(maxWidth: .infinity)
+                        Label(isStopping ? "Force Stop" : "Stop", systemImage: "stop.fill").frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
@@ -804,6 +1126,7 @@ private struct SimpleGameCard: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
+                    .disabled(isRebuilding || isChangingIcon)
                 }
 
                 Button(action: onConfigure) {
@@ -822,19 +1145,29 @@ private struct SimpleGameCard: View {
         )
         .shadow(color: .black.opacity(isHovering ? 0.12 : 0.05), radius: isHovering ? 6 : 3, y: 2)
         .onHover { isHovering = $0 }
-        .onTapGesture(count: 2) { onPlay() }
+        .onTapGesture(count: 2) {
+            if !isRebuilding && !isChangingIcon { onPlay() }
+        }
         .onTapGesture(count: 1) { onConfigure() }
         .contextMenu {
-            Button("Play", action: onPlay).disabled(isRunning)
-            if isRunning { Button("Stop", role: .destructive, action: onStop) }
+            Button("Play", action: onPlay).disabled(isRunning || isRebuilding || isChangingIcon)
+            if isRunning { Button(isStopping ? "Force Stop" : "Stop", role: .destructive, action: onStop) }
             Divider()
             Button("Settings, Cheats & Logs", action: onConfigure)
+            Button(isChangingIcon ? "Changing Icon…" : "Change Icon…", action: onChangeIcon)
+                .disabled(!canChangeIcon)
             Button("Reveal .app in Finder", action: onReveal)
             Divider()
-            Button(freshness?.needsRebuild == true ? "Rebuild (shaders out of date)" : "Rebuild", action: onRebuild)
+            Button(rebuildLabel, action: onRebuild)
                 .disabled(!canRebuild)
             Button("Clean Build Folder…", action: onClean)
                 .disabled(!canClean)
+            Divider()
+            if canRemoveFromLibrary {
+                Button("Remove from Library", role: .destructive, action: onRemoveFromLibrary)
+            }
+            Button("Move .app to Trash…", role: .destructive, action: onTrash)
+                .disabled(!canTrash)
             if let freshness {
                 Divider()
                 Text(freshness.summary)
@@ -843,13 +1176,30 @@ private struct SimpleGameCard: View {
     }
 }
 
+@MainActor
+func pickGameIconImage(for gameName: String) -> URL? {
+    let panel = NSOpenPanel()
+    panel.title = "Choose Icon for \(gameName)"
+    panel.message = "Select a PNG, JPEG, WebP, HEIC, TIFF, or ICNS image. Non-square images are cropped to their center square."
+    panel.prompt = "Set Icon"
+    panel.canChooseFiles = true
+    panel.canChooseDirectories = false
+    panel.allowsMultipleSelection = false
+    panel.allowedContentTypes = [.image, .icns]
+    return panel.runModal() == .OK ? panel.url : nil
+}
+
 struct GameArtworkView: View {
     let iconURL: URL?
+    var iconModificationDate: Date? = nil
+    var revision: Int = 0
     let size: CGFloat
 
     var body: some View {
+        let _ = iconModificationDate
+        let _ = revision
         Group {
-            if let iconURL, let image = NSImage(contentsOf: iconURL) {
+            if let iconURL, let data = try? Data(contentsOf: iconURL), let image = NSImage(data: data) {
                 Image(nsImage: image)
                     .resizable()
                     .interpolation(.high)

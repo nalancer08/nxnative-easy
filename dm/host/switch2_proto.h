@@ -25,8 +25,8 @@ enum { S2_PID_JOYCON_R = 0x2066, S2_PID_JOYCON_L = 0x2067, S2_PID_PRO = 0x2069 }
 #define S2_UUID_CMD_WR  "649D4AC9-8EB7-4E6C-AF44-1EA54FE5F005"   // commands
 #define S2_UUID_CMD_RSP "C765A961-D9D8-4D36-A20A-5315B111836A"   // command replies (notifications)
 
-enum { S2_CMD_MEMORY = 0x02, S2_CMD_LEDS = 0x09, S2_CMD_FEATURE = 0x0C, S2_CMD_PAIR = 0x15 };
-enum { S2_SUB_MEMORY_READ = 0x04, S2_SUB_LEDS_SET = 0x07, S2_SUB_FEATURE_SET = 0x02, S2_SUB_FEATURE_ENABLE = 0x04,
+enum { S2_CMD_MEMORY = 0x02, S2_CMD_INIT_07 = 0x07, S2_CMD_LEDS = 0x09, S2_CMD_FEATURE = 0x0C, S2_CMD_PAIR = 0x15, S2_CMD_INIT_16 = 0x16 };
+enum { S2_SUB_MEMORY_READ = 0x04, S2_SUB_INIT = 0x01, S2_SUB_LEDS_SET = 0x07, S2_SUB_FEATURE_SET = 0x02, S2_SUB_FEATURE_ENABLE = 0x04,
        S2_SUB_PAIR_HOST = 0x01, S2_SUB_PAIR_KEY1 = 0x04, S2_SUB_PAIR_KEY2 = 0x02, S2_SUB_PAIR_DONE = 0x03 };
 // Features to switch on: buttons, sticks, motion, battery current and the magnetometer (the mask the console uses; all bits makes a Joy-Con 2 report phantom ZL / ZR)
 #define S2_FEATURES (0x01 | 0x02 | 0x04 | 0x20 | 0x80)
@@ -34,7 +34,7 @@ enum { S2_SUB_MEMORY_READ = 0x04, S2_SUB_LEDS_SET = 0x07, S2_SUB_FEATURE_SET = 0
 // 0x12 are int16 position counters that wrap (x right, y toward the player), 0x14 and 0x16 jump from about 1,600 and 150 on a surface to about 4,600 and 3,200 when lifted
 #define S2_FEATURE_MOUSE 0x10
 #define S2_MOUSE_SURFACE_MAX 1000   // 0x16 below this: on a surface
-enum { S2_ADDR_INFO = 0x00013000u, S2_ADDR_STICK1 = 0x00013080u, S2_ADDR_STICK2 = 0x000130C0u, S2_ADDR_USER_STICK1 = 0x001FC042u, S2_ADDR_USER_STICK2 = 0x001FC062u };
+enum { S2_ADDR_INFO = 0x00013000u, S2_ADDR_STICK1 = 0x00013080u, S2_ADDR_STICK2 = 0x000130C0u, S2_ADDR_USER_STICK1 = 0x001FC042u, S2_ADDR_USER_STICK2 = 0x001FC062u, S2_ADDR_SHIPMENT = 0x001FD000u };
 // Each stick's factory block (S2_ADDR_STICK1 / 2): its stick parameters (S2_STICK_PARAMS bytes), then its calibration (9 bytes: 0x130A8, 0x130E8)
 enum { S2_STICK_PARAMS = 0x28, S2_STICK_BLOCK = S2_STICK_PARAMS + 9 };
 
@@ -115,12 +115,38 @@ static inline int s2_advert_use(const s2_advert *a, const uint8_t *host) {
 static inline void s2_pair_host_payload(uint8_t out[S2_PAIR_HOST_LEN], const uint8_t host[6]) { out[0] = 0x00; out[1] = 0x02; memcpy(out + 2, host, 6); memcpy(out + 8, host, 6); }
 static inline void s2_pair_key_payload(uint8_t out[S2_PAIR_KEY_LEN], const uint8_t key[16]) { out[0] = 0x00; memcpy(out + 1, key, 16); }
 
+// Factory shipping mode (ndeadly/switch2_controller_research memory_layout.md, BlueRetro #1249): a new controller that has never paired with a Switch 2 console ships
+// with 00 00 00 00 at S2_ADDR_SHIPMENT (the rest of its 0x1000-byte sector is 0xFF) and ignores button presses while asleep, waking only on Sync or USB-C power even
+// after bonding with 0x15. The console's BLE init sends 0x07/0x01 and 0x16/0x01 (bluetooth_interface.md). Checking both the zero marker and the 0xFF filler across
+// S2_SHIPMENT_CHECK bytes avoids mistaking unimplemented all-zero flash or unrelated data for shipping mode.
+#define S2_SHIPMENT_CHECK 0x40
+static inline int s2_shipment_active(const uint8_t *d, size_t n) {
+    if (!d || n < 0x20 || d[0] || d[1] || d[2] || d[3]) return 0;
+    for (size_t i = 4; i < n; i++) if (d[i] != 0xFF) return 0;
+    return 1;
+}
+static inline int s2_shipment_cleared(const uint8_t *d, size_t n) {
+    return d && n >= 4 && d[0] == 0xFF && d[1] == 0xFF && d[2] == 0xFF && d[3] == 0xFF;
+}
+
 // The controller info block (0x40 bytes at S2_ADDR_INFO): serial at 2 (14 characters), vendor id at 18, product id at 20
 static inline int s2_info_parse(const uint8_t *d, size_t n, uint16_t *vid, uint16_t *pid, char serial[15]) {
     if (!d || n < 0x16) return 0;
     *vid = s2_u16(d + 18); *pid = s2_u16(d + 20);
     memcpy(serial, d + 2, 14); serial[14] = 0;
     for (int i = 0; i < 14; i++) if (serial[i] < 0x20 || serial[i] > 0x7e) serial[i] = '?';
+    return 1;
+}
+
+// The controller's colours, in the same block: body at 0x19, buttons at 0x1C, accent at 0x1F (then a Pro Controller 2's grip at 0x22), RGB each. 0 for a short block or one never
+// written (all 0x00 or all 0xFF)
+enum { S2_INFO_COLORS = 0x19 };
+static inline int s2_info_colors(const uint8_t *d, size_t n, uint8_t rgb[9]) {
+    if (!d || n < S2_INFO_COLORS + 9) return 0;
+    int zero = 1, ones = 1;
+    for (int i = 0; i < 9; i++) { uint8_t v = d[S2_INFO_COLORS + i]; zero &= v == 0x00; ones &= v == 0xFF; }
+    if (zero || ones) return 0;
+    memcpy(rgb, d + S2_INFO_COLORS, 9);
     return 1;
 }
 
@@ -203,7 +229,7 @@ static const uint8_t s2_led_pattern[8] = {0x01, 0x03, 0x07, 0x0F, 0x09, 0x05, 0x
 
 // ---- One controller (one Bluetooth device) and the pad a player holds (one or two of them) ----
 
-typedef struct { int have; uint16_t pid; s2_report r; s2_cal cal[2]; } s2_dev;   // cal[0]: the first stick slot (a Joy-Con's only stick), cal[1]: the second (Pro Controller 2's right stick)
+typedef struct { int have; uint16_t pid; s2_report r; s2_cal cal[2]; int colored; uint8_t rgb[9]; } s2_dev;   // colored: rgb is the controller's own (s2_info_colors); cal[0]: the first stick slot (a Joy-Con's only stick), cal[1]: the second (Pro Controller 2's right stick)
 typedef struct { s2_dev pro, left, right; } s2_pad_state;                       // a Pro Controller 2 in pro, or Joy-Con 2s in left / right
 
 // A device's own buttons as NpadButtons. A Joy-Con held on its own (alone: 1) is used sideways, so its rail buttons are the shoulder buttons and its stick the left stick.
@@ -213,6 +239,7 @@ static inline uint64_t s2_buttons(uint32_t b, int joycon, int alone) {
     if (b & S2_L) m |= DM_BTN_L; if (b & S2_R) m |= DM_BTN_R; if (b & S2_ZL) m |= DM_BTN_ZL; if (b & S2_ZR) m |= DM_BTN_ZR;
     if (b & S2_PLUS) m |= DM_BTN_PLUS; if (b & S2_MINUS) m |= DM_BTN_MINUS; if (b & S2_LSTICK) m |= DM_BTN_LS; if (b & S2_RSTICK) m |= DM_BTN_RS;
     if (b & S2_LEFT) m |= DM_BTN_LEFT; if (b & S2_UP) m |= DM_BTN_UP; if (b & S2_RIGHT) m |= DM_BTN_RIGHT; if (b & S2_DOWN) m |= DM_BTN_DOWN;
+    if (b & S2_GL) m |= DM_BTN_GL; if (b & S2_GR) m |= DM_BTN_GR;
     if (joycon && alone) {
         if (b & (S2_SL_L | S2_SL_R)) m |= DM_BTN_L;
         if (b & (S2_SR_L | S2_SR_R)) m |= DM_BTN_R;
@@ -426,11 +453,11 @@ static inline uint64_t s2_joy_buttons(uint32_t b, int right) {
     if (!right) {
         if (b & S2_LEFT) m |= DM_BTN_LEFT; if (b & S2_UP) m |= DM_BTN_UP; if (b & S2_RIGHT) m |= DM_BTN_RIGHT; if (b & S2_DOWN) m |= DM_BTN_DOWN;
         if (b & S2_L) m |= DM_BTN_L; if (b & S2_ZL) m |= DM_BTN_ZL; if (b & S2_MINUS) m |= DM_BTN_MINUS; if (b & S2_LSTICK) m |= DM_BTN_LS;
-        if (b & S2_SL_L) m |= DM_BTN_LSL; if (b & S2_SR_L) m |= DM_BTN_LSR;
+        if (b & S2_SL_L) m |= DM_BTN_LSL; if (b & S2_SR_L) m |= DM_BTN_LSR; if (b & S2_GL) m |= DM_BTN_GL;
     } else {
         if (b & S2_A) m |= DM_BTN_A; if (b & S2_B) m |= DM_BTN_B; if (b & S2_X) m |= DM_BTN_X; if (b & S2_Y) m |= DM_BTN_Y;
         if (b & S2_R) m |= DM_BTN_R; if (b & S2_ZR) m |= DM_BTN_ZR; if (b & S2_PLUS) m |= DM_BTN_PLUS; if (b & S2_RSTICK) m |= DM_BTN_RS;
-        if (b & S2_SL_R) m |= DM_BTN_RSL; if (b & S2_SR_R) m |= DM_BTN_RSR;
+        if (b & S2_SL_R) m |= DM_BTN_RSL; if (b & S2_SR_R) m |= DM_BTN_RSR; if (b & S2_GR) m |= DM_BTN_GR;
     }
     return m;
 }

@@ -1,5 +1,7 @@
 // The launcher's storage (LauncherSettings.swift LauncherModel), run by test_launcher_storage.py on macOS: only choices that differ from the game's default are
-// stored, Reset to tested defaults followed by Play forgets the choices, an env file's values are kept. Arguments: the iOS and the Mac launcher.json of Breath of the Wild (settings.py, GFXAPI=nvn)
+// stored, Reset to tested defaults followed by Play forgets the choices, an env file's values are kept. Arguments: the iOS and the Mac launcher.json of Breath of the Wild (settings.py, GFXAPI=nvn), and a temporary folder;
+// or --cloud-saves, the Mac launcher.json and the folder (launcher_layout_check.swift checkCloudSavesDuringPlay)
+import CryptoKit
 import Foundation
 import zlib
 
@@ -46,9 +48,9 @@ private func gzipTest(_ text: String) -> Data {
         var failed = 0
         func expect(_ c: Bool, _ what: String) { print((c ? "PASS " : "FAIL ") + what); if !c { failed += 1 } }
         let file = try! JSONDecoder().decode(SettingsFile.self, from: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1])))
-        let suite = "nxnative.launcher-test." + UUID().uuidString
-        let d = UserDefaults(suiteName: suite)!
-        defer { d.removePersistentDomain(forName: suite) }
+        // The caller's temporary folder holds all this check writes, the defaults too: under a plain suite name they would stay in ~/Library/Preferences
+        let scratch = URL(fileURLWithPath: CommandLine.arguments[3], isDirectory: true)
+        let d = UserDefaults(suiteName: scratch.appendingPathComponent("launcher-test").path)!
         d.set("1", forKey: "launcher.DM_PRESENT_SNAP")   // stored by the old launcher, equal to the default
         d.set("30", forKey: "launcher.DM_FPS_TARGET")    // a changed game setting
         d.set("0", forKey: "launcher.DM_PSO_MTL4")       // a changed performance setting
@@ -122,6 +124,26 @@ private func gzipTest(_ text: String) -> Data {
         savedIgnored.reset(); savedIgnored.apply()
         expect(d.string(forKey: "DmMenuPosition") == "{0.25, 0.75}", "DM_SAVED_CHOICES=0 Reset then Play keeps DmMenuPosition")
         unsetenv("DM_SAVED_CHOICES"); d.removeObject(forKey: "DmMenuPosition")
+        // Touch-control customization keys follow the same Reset-to-tested-defaults and DM_SAVED_CHOICES=0 contract.
+        d.set(true, forKey: "DmPadSwapFace")
+        d.set([0, 1, 1, 1], forKey: "DmPadShow")
+        d.set(120, forKey: "DmPadScale")
+        d.set(50, forKey: "DmPadOpacity")
+        let padCustomModel = LauncherModel(file.settings, defaults: d)
+        expect(padCustomModel.changed, "saved touch-control customizations enable Reset to Tested Defaults")
+        padCustomModel.reset()
+        expect(!padCustomModel.changed && d.object(forKey: "DmPadScale") as? Int == 120, "Reset alone keeps touch-control customizations until Play")
+        padCustomModel.apply()
+        for key in ["DmPadSwapFace", "DmPadShow", "DmPadScale", "DmPadOpacity"] {
+            expect(d.object(forKey: key) == nil, "Play after Reset clears \(key)")
+        }
+        d.set(80, forKey: "DmPadScale")
+        setenv("DM_SAVED_CHOICES", "0", 1)
+        let padIgnored = LauncherModel(file.settings, defaults: d)
+        expect(!padIgnored.changed, "DM_SAVED_CHOICES=0 ignores saved touch-control customizations")
+        padIgnored.reset(); padIgnored.apply()
+        expect(d.object(forKey: "DmPadScale") as? Int == 80, "DM_SAVED_CHOICES=0 Reset then Play keeps DmPadScale")
+        unsetenv("DM_SAVED_CHOICES"); d.removeObject(forKey: "DmPadScale")
         // DM_LAUNCHER=0 skips the screen, applying saved choices and launcher.json defaults without writing UserDefaults; DM_SAVED_CHOICES=0 ignores saved choices and leaves them stored
         let fps = file.settings.first { $0.env == "DM_FPS_TARGET" }!
         let snap = file.settings.first { $0.env == "DM_PRESENT_SNAP" }!
@@ -139,14 +161,14 @@ private func gzipTest(_ text: String) -> Data {
         unsetenv("DM_LAUNCHER"); unsetenv("DM_MENU_BUTTON"); d.removeObject(forKey: "launcher.DM_MENU_BUTTON")
         expect(String(cString: getenv("DM_PRESENT_SNAP")) == snap.def && String(cString: getenv("DM_PSO_MTL4")) == mtl4.def && d.string(forKey: "launcher.DM_PSO_MTL4") == nil, "without the screen, launcher.json defaults go into the environment without writing UserDefaults")
         expect(String(cString: getenv("DM_METAL_HUD")) == "1", "without the screen, fixed env-file values are kept ahead of defaults")
-        let aspect = try! JSONDecoder().decode(Setting.self, from: Data(#"{"env":"DM_SCREEN_ASPECT","kind":"choice","label":"Picture shape","note":"","default":"auto","options":[["auto","Match screen"],["0","16:9"]]}"#.utf8))
-        unsetenv("DM_SCREEN_ASPECT")
-        LauncherModel([aspect], defaults: d).apply(persist: false)
-        expect(String(cString: getenv("DM_SCREEN_ASPECT")) == "auto" && d.string(forKey: "launcher.DM_SCREEN_ASPECT") == nil, "without the screen, an auto default (DM_SCREEN_ASPECT) is exported so front_ios.m resolves it")
-        setenv("DM_ENV_LAUNCH_KEYS", "DM_SCREEN_ASPECT", 1); setenv("DM_SCREEN_ASPECT", "0", 1)
-        LauncherModel([aspect], defaults: d).apply(persist: false)
-        expect(String(cString: getenv("DM_SCREEN_ASPECT")) == "0", "without the screen, a launch override wins over the launcher.json default")
-        unsetenv("DM_SCREEN_ASPECT"); setenv("DM_ENV_LAUNCH_KEYS", "", 1)
+        let rot = try! JSONDecoder().decode(Setting.self, from: Data(#"{"env":"DM_ROTATION","kind":"choice","label":"Rotation","note":"","default":"auto","options":[["auto","Automatic"],["landscape","Landscape"]]}"#.utf8))
+        unsetenv("DM_ROTATION")
+        LauncherModel([rot], defaults: d).apply(persist: false)
+        expect(String(cString: getenv("DM_ROTATION")) == "auto" && d.string(forKey: "launcher.DM_ROTATION") == nil, "without the screen, an auto default (DM_ROTATION) is exported so front_ios.m resolves it")
+        setenv("DM_ENV_LAUNCH_KEYS", "DM_ROTATION", 1); setenv("DM_ROTATION", "landscape", 1)
+        LauncherModel([rot], defaults: d).apply(persist: false)
+        expect(String(cString: getenv("DM_ROTATION")) == "landscape", "without the screen, a launch override wins over the launcher.json default")
+        unsetenv("DM_ROTATION"); setenv("DM_ENV_LAUNCH_KEYS", "", 1)
         setenv("DM_SAVED_CHOICES", "0", 1); unsetenv("DM_FPS_TARGET"); unsetenv("DM_PSO_MTL4")
         let plain = LauncherModel(file.settings, defaults: d)
         expect(plain.values["DM_FPS_TARGET"] == fps.def, "DM_SAVED_CHOICES=0 starts from the defaults")

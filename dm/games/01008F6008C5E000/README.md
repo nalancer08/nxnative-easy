@@ -22,8 +22,8 @@ frame-rate rule matches both releases.
 
 The same keys as Scarlet's profile, for the same reasons
 ([Scarlet, Memory](../0100A3D008C5C000/README.md#memory)): the alias region
-for the host's StandardAllocator cap, `mem_map_limit on` for the startup
-probe of all allocatable memory, `depth_mode zero` for the game's
+for the host's StandardAllocator cap (`mem_map_limit` is now enabled by default in the host for the startup
+probe of all allocatable memory), `depth_mode zero` for the game's
 near = 0 depth mode, and `pad_layout full`. The 62 MB node-area cut and the
 alignment of large regions come with the `sdk` build (`dm/tools/sdk_patches.py`
 and the SDK-wide rule). No host code is keyed to either game's `main`.
@@ -85,6 +85,13 @@ through the academy opening to getting up in the bedroom held a 16.67 ms
 median. A bedroom sample after getting up measured
 16.67/16.74 ms p50/p95. There were occasional long frames while preparing
 new pipelines during the opening.
+
+The 1.0.0 and 4.0.0 main Lua scripts are byte-for-byte identical to the
+corresponding Scarlet scripts, including the two 30 Hz indoor movement
+accumulators. The packer applies the same
+[movement fix as Scarlet](../0100A3D008C5C000/README.md#frame-rate)
+when it selects the native 60 fps default. The movement comparison was run
+on Scarlet 4.0.0. Violet gameplay with the correction remains to be tested.
 
 The 4.0.0 Lua bytecode also initializes a script frame-time value to 1/30
 second. Ride jump timing at 60 fps still needs a gameplay comparison in
@@ -150,3 +157,4 @@ The other findings are Scarlet's ([Found on this game](../0100A3D008C5C000/READM
 - [An unreadable unused base stops discovery after a readable update](../../../docs/reference/packing.md#an-unreadable-unused-base-stops-discovery-after-a-readable-update): the optional build ID probe is no longer fatal after a successful update read (resolved; [package evidence](#files-and-shaders)).
 - [Bluetooth LE at boot](../../../docs/reference/services.md#bluetooth-le-at-boot): 3.0.1 (`v720896`, a derived profile) calls `nn::bluetooth::InitializeBle` a second after boot and aborted without the `bt` service; the host answers the BLE calls offline (resolved).
 - [A recording that runs short before it writes into the game's memory](../../../docs/reference/nvn-objects.md#a-recording-that-runs-short-before-it-writes-into-the-games-memory): from 0d103787 the host stopped at the 1 GB cap of lent command memory at frame 1,939 ([PR #2713](https://github.com/seedds/nxnative/pull/2713), which found the cause; resolved).
+- [Local wireless (`nn::ldn`) over `DM_NETWORK=lan`](../../../docs/reference/services.md#local-wireless-nnldn-over-dm_networklan): playing with Scarlet (issue #3807; details in [Scarlet's note](../0100A3D008C5C000/README.md#found-on-this-game)).

@@ -8,6 +8,7 @@ __thread _Atomic int dm_host_work;
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
+#include <unistd.h>
 
 void dm_guest_sleep_ns(int64_t ns) { struct timespec ts = {ns / 1000000000, ns % 1000000000}; nanosleep(&ts, NULL); }
 void dm_guest_cond_wait_ns(pthread_cond_t *c, pthread_mutex_t *m, int64_t ns) { struct timespec ts = {ns / 1000000000, ns % 1000000000}; pthread_cond_timedwait_relative_np(c, m, &ts); }
@@ -22,13 +23,29 @@ void dm_thread_native_wait(int entering) {
 // Records the spans the transport prepares before the kernel writes guest memory
 static _Atomic(void *) g_prep_addr; static _Atomic size_t g_prep_len; static _Atomic int g_prep_count;
 void dm_guest_write_prepare(void *addr, size_t len) { atomic_store(&g_prep_addr, addr); atomic_store(&g_prep_len, len); atomic_fetch_add(&g_prep_count, 1); }
-// The game's own thread-local errno (its C library's __errno_location), which Horizon's nn::socket shares
+// The game's own thread-local errno (its C library's __errno_location), which Horizon's nn::socket shares, plus mock SDK POSIX libc fds (0..63).
 static __thread int g_game_errno;
 static int *game_errno_location(void) { return &g_game_errno; }
-void *guest_sym(const char *name) { return !strcmp(name, "__errno_location") ? (void *)game_errno_location : NULL; }
+static int g_sdk_close_fd = -1, g_sdk_fcntl_fd = -1, g_sdk_fcntl_cmd = -1;
+static intptr_t g_sdk_fcntl_arg;
+static int g_sdk_read_fd = -1, g_sdk_write_fd = -1;
+static int mock_sdk_close(int fd) { g_sdk_close_fd = fd; return 0; }
+static int mock_sdk_fcntl(int fd, int cmd, intptr_t arg) { g_sdk_fcntl_fd = fd; g_sdk_fcntl_cmd = cmd; g_sdk_fcntl_arg = arg; return 42; }
+static long mock_sdk_read(int fd, void *buf, unsigned long n) { g_sdk_read_fd = fd; if (buf && n) memset(buf, 'R', n); return (long)n; }
+static long mock_sdk_write(int fd, const void *buf, unsigned long n) { (void)buf; g_sdk_write_fd = fd; return (long)n; }
+void *guest_sym(const char *name) {
+    if (!strcmp(name, "__errno_location")) return (void *)game_errno_location;
+    if (!strcmp(name, "close")) return (void *)mock_sdk_close;
+    if (!strcmp(name, "fcntl")) return (void *)mock_sdk_fcntl;
+    if (!strcmp(name, "read")) return (void *)mock_sdk_read;
+    if (!strcmp(name, "write")) return (void *)mock_sdk_write;
+    return NULL;
+}
 
 static int checks, failed;
 #define CHECK(c, what) do { checks++; if (!(c)) { failed++; fprintf(stderr, "FAIL %s:%d %s\n", __FILE__, __LINE__, what); } } while (0)
+// Fail fast when a prerequisite send, connect, or socket mode fails so a following blocking receive/accept cannot hang waiting for traffic that was never sent.
+#define REQUIRE(c, what) do { int ok_ = !!(c); CHECK(ok_, what); if (!ok_) { printf("t_net%s: %d checks, %d failed\n", online ? " (--online)" : "", checks, failed); return 1; } } while (0)
 static void address(uint8_t out[16], uint32_t ip, unsigned port) {   // Horizon's sockaddr_in: {u8 len, u8 family, u16 port, u32 address}, network order
     uint8_t b[16] = {16, 2, (uint8_t)(port >> 8), (uint8_t)port, (uint8_t)(ip >> 24), (uint8_t)(ip >> 16), (uint8_t)(ip >> 8), (uint8_t)ip}; memcpy(out, b, sizeof b);
 }
@@ -80,7 +97,19 @@ static const dm_lan_hooks_t g_mock_hooks = {
     .wifi_ipconfig = mock_lan_wifi_ipconfig,
 };
 
+// A game that asks only IsNetworkAvailable after its SubmitNetworkRequest: which query first says yes (1 = the first), 0 when none of 1,000 does
+static int polls_until_available(void) {
+    for (int i = 1; i <= 1000; i++) if (h_nifm_Available()) return i;
+    return 0;
+}
+// The same for a game that submits again each time the answer is no
+static int submits_until_available(void) {
+    for (int i = 1; i <= 1000; i++) { h_nifm_Submit(); if (h_nifm_Available()) return i; }
+    return 0;
+}
+
 int main(int argc, char **argv) {
+    alarm(20);   // a blocked socket or sandboxed send must not hang the run
     int online = argc > 1 && !strcmp(argv[1], "--online");
     dm_net_set_lan_hooks(&g_mock_hooks);
     setenv("DM_NETWORK", online ? "online" : "lan", 1);
@@ -99,13 +128,14 @@ int main(int argc, char **argv) {
     assert(dm_net_owns(u) && dm_net_owns(v));   // the rest indexes fd_sets with them
     CHECK(u >= DM_NET_FD_BASE && v >= DM_NET_FD_BASE && u != v, "network sockets start at DM_NET_FD_BASE");
     CHECK(a[0] == 16 && a[1] == 2 && a[4] == 127 && port_of(a), "GetSockName writes {16, AF_INET, port, 127.0.0.1}");
-    CHECK(h_nsk_SendTo(u, "ping", 4, 0, b, 16) == 4, "SendTo another loopback socket");
+    REQUIRE(h_nsk_SendTo(u, "ping", 4, 0, b, 16) == 4, "SendTo another loopback socket");
     n = sizeof from; memset(data, 0, sizeof data); atomic_store(&g_prep_count, 0);
     long got = h_sk_RecvFrom(v, data, sizeof data, 0, from, &n);
     CHECK(got == 4 && !memcmp(data, "ping", 4), "RecvFrom gets the datagram");
     CHECK(n == 16 && from[0] == 16 && from[1] == 2 && port_of(from) == port_of(a), "RecvFrom reports the sender in Horizon's layout");
     CHECK(atomic_load(&g_prep_count) >= 1 && atomic_load(&g_prep_addr) == data && atomic_load(&g_prep_len) == sizeof data, "the receive buffer is prepared before the kernel writes it");
-    uint8_t short_from[4]; n = sizeof short_from; h_nsk_SendTo(u, "x", 1, 0, b, 16);
+    uint8_t short_from[4]; n = sizeof short_from;
+    REQUIRE(h_nsk_SendTo(u, "x", 1, 0, b, 16) == 1, "SendTo for short address buffer");
     CHECK(h_sk_RecvFrom(v, data, sizeof data, 0, short_from, &n) == 1 && n == 16 && short_from[1] == 2, "a short address buffer gets its capacity and the full length");
     CHECK(h_sk_Recv(v, data, sizeof data, 0x80) == -1 && h_sk_GetLastError() == 11 && dm_sk_errno() == 11, "an empty MSG_DONTWAIT receive is EAGAIN 11 (Horizon's number, not Darwin's 35)");
     uint8_t bad[16]; address(bad, 0x7f000001, 1); bad[1] = 0;
@@ -129,17 +159,21 @@ int main(int argc, char **argv) {
     unsigned long empty_ev = 0; g_game_errno = 0;
     CHECK(h_sk_EventFdRead(event, &empty_ev) == -1 && g_game_errno == 11, "an empty non-blocking EventFd read sets Linux EAGAIN 11 in network mode");
     uint8_t zero_len[16]; memcpy(zero_len, b, 16); zero_len[0] = 0;
-    CHECK(h_nsk_SendTo(u, "z", 1, 0, zero_len, 16) == 1, "sin_len 0 is accepted, as hand-written game code leaves it");
+    REQUIRE(h_nsk_SendTo(u, "z", 1, 0, zero_len, 16) == 1, "sin_len 0 is accepted, as hand-written game code leaves it");
     CHECK(h_sk_Recv(v, data, sizeof data, 0) == 1, "and arrives");
+    uint8_t junk_len[16]; address(junk_len, 0x7f000001, 0); junk_len[0] = 0x80;   // Portal 2's engine binds with an uninitialized sin_len (0x80 in its LAN crash log)
+    int j = h_sk_Socket(2, 2, 0);
+    CHECK(j >= 0 && h_sk_Bind(j, junk_len, 16) == 0, "a nonzero sin_len is ignored, as FreeBSD's bind ignores sa_len");
+    h_sk_Close(j);
 
     // RecvMsg / SendMsg (gRPC's reads and writes): Horizon's 0x30-byte msghdr, gathered and scattered through one host buffer
     sk_iovec out_iov[3] = {{NULL, 0}, {(void *)"abc", 3}, {(void *)"defg", 4}}; sk_msghdr out = {b, 16, 0, out_iov, 3, 0, NULL, 0, 0};
-    CHECK(h_nsk_SendMsg(u, &out, 0) == 7, "SendMsg skips empty NULL iovecs and gathers two iovecs into one datagram");
+    REQUIRE(h_nsk_SendMsg(u, &out, 0) == 7, "SendMsg skips empty NULL iovecs and gathers two iovecs into one datagram");
     char head[3] = {0}, tail[10] = {0}; sk_iovec in_iov[3] = {{NULL, 0}, {head, 3}, {tail, 10}}; uint8_t src[16] = {0}, control[8];
     sk_msghdr in = {src, sizeof src, 0, in_iov, 3, 0, control, sizeof control, 0x55};
     CHECK(h_nsk_RecvMsg(v, &in, 0) == 7 && !memcmp(head, "abc", 3) && !memcmp(tail, "defg", 4) && in.namelen == 16 && port_of(src) == port_of(a) && !in.controllen && !in.flags,
           "RecvMsg skips empty NULL iovecs, scatters it, and reports the sender with no ancillary data");
-    h_nsk_SendTo(u, "truncated", 9, 0, b, 16);
+    REQUIRE(h_nsk_SendTo(u, "truncated", 9, 0, b, 16) == 9, "SendTo datagram for MSG_TRUNC");
     char small[4] = {0}; sk_iovec small_iov = {small, 4}; sk_msghdr cut = {NULL, 0, 0, &small_iov, 1, 0, NULL, 0, 0};
     CHECK(h_nsk_RecvMsg(v, &cut, 0) == 4 && !memcmp(small, "trun", 4) && cut.flags == 0x10, "a datagram longer than the iovecs is cut to them, with MSG_TRUNC");
     out.control = control; out.controllen = sizeof control; g_game_errno = 0;
@@ -156,6 +190,14 @@ int main(int argc, char **argv) {
     len = sizeof value; atomic_store(&g_prep_count, 0);
     CHECK(h_sk_GetSockOpt(u, 0xffff, 0x800, &value, &len) == 0 && value != 0, "SO_NOSIGPIPE stays on after the guest clears it");
     CHECK(atomic_load(&g_prep_count) == 1 && atomic_load(&g_prep_addr) == &value, "the option output is prepared before getsockopt writes it");
+    { int on = 1, off = 0, got = -1; unsigned gl = sizeof got; uint16_t bad = 1;   // FreeBSD's offload hints: macOS has neither, the transport keeps them
+      CHECK(h_sk_SetSockOpt(u, 0xffff, 0x4000, &on, sizeof on) == 0 && h_sk_GetSockOpt(u, 0xffff, 0x4000, &got, &gl) == 0 && got == 0x4000, "SO_NO_OFFLOAD (0x4000) is accepted and read back");
+      got = -1; CHECK(h_sk_GetSockOpt(u, 0xffff, 0x8000, &got, &gl) == 0 && got == 0, "SO_NO_DDP (0x8000) reads 0 until set");
+      CHECK(h_sk_SetSockOpt(u, 0xffff, 0x8000, &on, sizeof on) == 0 && h_sk_GetSockOpt(u, 0xffff, 0x8000, &got, &gl) == 0 && got == 0x8000, "SO_NO_DDP (0x8000) is accepted and read back");
+      CHECK(h_sk_SetSockOpt(u, 0xffff, 0x4000, &off, sizeof off) == 0 && h_sk_GetSockOpt(u, 0xffff, 0x4000, &got, &gl) == 0 && got == 0, "SO_NO_OFFLOAD (0x4000) clears back to 0");
+      got = -1; CHECK(h_sk_GetSockOpt(u, 0xffff, 0x8000, &got, &gl) == 0 && got == 0x8000, "clearing SO_NO_OFFLOAD leaves SO_NO_DDP set");
+      CHECK(h_sk_SetSockOpt(u, 0xffff, 0x8000, &off, sizeof off) == 0 && h_sk_GetSockOpt(u, 0xffff, 0x8000, &got, &gl) == 0 && got == 0, "SO_NO_DDP (0x8000) clears back to 0");
+      CHECK(h_sk_SetSockOpt(u, 0xffff, 0x4000, &bad, sizeof bad) == -1 && h_sk_GetLastError() == 22, "SO_NO_OFFLOAD rejects an invalid option size with EINVAL"); }
     len = sizeof value; CHECK(h_sk_GetSockOpt(u, 0xffff, 0x1008, &value, &len) == 0 && value == 2, "SO_TYPE is SOCK_DGRAM 2");
     len = sizeof value; CHECK(h_sk_GetSockOpt(u, 0xffff, 0x1007, &value, &len) == 0 && value == 0, "SO_ERROR 0");
     CHECK(h_sk_SetSockOpt(u, 0xffff, 0x9999, &one, sizeof one) == -1 && h_sk_GetLastError() == 92, "an unknown option is ENOPROTOOPT 92");
@@ -163,7 +205,7 @@ int main(int argc, char **argv) {
 
     // SO_RCVTIMEO bounds a blocking receive (u32 milliseconds, then the 16-byte TimeVal)
     uint32_t timeout = 60; uint64_t t0 = ms_now();
-    CHECK(h_sk_SetSockOpt(v, 0xffff, 0x1006, &timeout, sizeof timeout) == 0, "SO_RCVTIMEO as u32 milliseconds");
+    REQUIRE(h_sk_SetSockOpt(v, 0xffff, 0x1006, &timeout, sizeof timeout) == 0, "SO_RCVTIMEO as u32 milliseconds");
     CHECK(h_sk_Recv(v, data, sizeof data, 0) == -1 && h_sk_GetLastError() == 11 && ms_now() - t0 >= 50, "a timed-out receive is EAGAIN 11 after the timeout");
     int64_t tv[2] = {0, 0}; len = sizeof tv;
     CHECK(h_sk_GetSockOpt(v, 0xffff, 0x1006, tv, &len) == 0 && len == 16 && tv[0] == 0 && tv[1] == 60000, "SO_RCVTIMEO reads back as a TimeVal");
@@ -171,7 +213,7 @@ int main(int argc, char **argv) {
     CHECK(h_sk_SetSockOpt(v, 0xffff, 0x1006, none, sizeof none) == 0, "a zero TimeVal clears the timeout");
 
     // Fcntl: O_NONBLOCK is Horizon's 0x800
-    CHECK(h_sk_Fcntl(v, 4, 0x802) == 0 && (h_sk_Fcntl(v, 3, 0) & 0x800), "F_SETFL O_RDWR | O_NONBLOCK, F_GETFL reports 0x800");
+    REQUIRE(h_sk_Fcntl(v, 4, 0x802) == 0 && (h_sk_Fcntl(v, 3, 0) & 0x800), "F_SETFL O_RDWR | O_NONBLOCK, F_GETFL reports 0x800");
     CHECK(h_sk_Recv(v, data, sizeof data, 0) == -1 && h_sk_GetLastError() == 11, "a non-blocking socket's empty receive is EAGAIN");
     CHECK(h_sk_Fcntl(v, 4, 0) == 0 && !(h_sk_Fcntl(v, 3, 0) & 0x800), "F_SETFL 0 makes it blocking again");
 
@@ -185,7 +227,8 @@ int main(int argc, char **argv) {
     CHECK(h_sk_Recv(v, data, sizeof data, 0x80) == -1 && h_sk_GetLastError() == 9, "a closed descriptor is EBADF");
 
     // Poll and Select: network descriptors, POLLNVAL for a closed one, and a set mixing an EventFd with a socket wakes on either
-    v = bound(2, b); assert(dm_net_owns(v)); h_nsk_SendTo(u, "p", 1, 0, b, 16);
+    v = bound(2, b); assert(dm_net_owns(v));
+    REQUIRE(h_nsk_SendTo(u, "p", 1, 0, b, 16) == 1, "SendTo wakes Poll and Select");
     sk_pollfd p[3] = {{v, 1, 0}, {u, 1, 0}, {event, 1, 0}};
     CHECK(h_sk_Poll(p, 3, 1000) == 1 && (p[0].revents & 1) && !p[1].revents && !p[2].revents, "Poll: the socket with data is readable, nothing else");
     CHECK(h_sk_Poll(p, DM_NET_FD_END + 1, 0) == -1 && h_sk_GetLastError() == 22, "Poll rejects a count above DM_NET_FD_END before scanning");
@@ -224,18 +267,18 @@ int main(int argc, char **argv) {
 
     // TCP: listen, a blocking connect, accept, data both ways, a peer that closed gives EPIPE 32 instead of a process-ending SIGPIPE
     uint8_t la[16] = {0}; int l = bound(1, la);
-    CHECK(l >= DM_NET_FD_BASE && h_sk_Listen(l, 4) == 0, "TCP listen");
+    REQUIRE(l >= DM_NET_FD_BASE && h_sk_Listen(l, 4) == 0, "TCP listen");
     int c = h_sk_Socket(2, 1, 0);
-    CHECK(h_sk_Connect(c, la, 16) == 0, "a blocking connect completes");
+    REQUIRE(h_sk_Connect(c, la, 16) == 0, "a blocking connect completes");
     n = sizeof from; int s = h_sk_Accept(l, from, &n);
     assert(dm_net_owns(s));   // the urgent-data check indexes an fd_set with this descriptor
     CHECK(n == 16 && from[1] == 2 && from[4] == 127, "Accept reports the peer in Horizon's layout");
     len = sizeof value; CHECK(h_sk_GetSockOpt(s, 0xffff, 0x1008, &value, &len) == 0 && value == 1, "SO_TYPE is SOCK_STREAM 1");
     CHECK(h_sk_SetSockOpt(c, 6, 1, &one, sizeof one) == 0, "TCP_NODELAY at IPPROTO_TCP (6)");
-    CHECK(h_sk_Send(c, "hello", 5, 0) == 5, "TCP send");
+    REQUIRE(h_sk_Send(c, "hello", 5, 0) == 5, "TCP send");
     CHECK(h_sk_Recv(s, data, 5, 0x40) == 5 && !memcmp(data, "hello", 5), "MSG_WAITALL gets the whole message");
     // Darwin TCP OOB (POLLPRI / Select exception set): urgent byte wakes Poll/Select with POLLPRI; EOF does not
-    CHECK(h_sk_Send(c, "!", 1, 1) == 1, "TCP send MSG_OOB (1)");
+    REQUIRE(h_sk_Send(c, "!", 1, 1) == 1, "TCP send MSG_OOB (1)");
     sk_pollfd oobp = {s, 2, 0};
     CHECK(h_sk_Poll(&oobp, 1, 1000) == 1 && (oobp.revents & 2), "Poll sees TCP urgent data as POLLPRI (0x2)");
     uint64_t exs[16] = {0}; exs[s >> 6] |= 1ull << (s & 63);
@@ -245,11 +288,11 @@ int main(int argc, char **argv) {
     sk_iovec tcp_iov[2] = {{(void *)"ab", 2}, {(void *)"cd", 2}}; sk_msghdr tcp_out = {NULL, 0, 0, tcp_iov, 2, 0, NULL, 0, 0};
     char tcp_in[4] = {0}; sk_iovec tcp_in_iov = {tcp_in, 4}; sk_msghdr tcp_msg = {NULL, 0, 0, &tcp_in_iov, 1, 0, NULL, 0, 0};
     CHECK(h_nsk_SendMsg(c, &tcp_out, 0) == 4 && h_nsk_RecvMsg(s, &tcp_msg, 0x40) == 4 && !memcmp(tcp_in, "abcd", 4) && !tcp_msg.flags, "SendMsg and RecvMsg over TCP");
-    CHECK(h_sk_Send(c, "ok", 2, 0) == 2, "TCP send for RecvFrom address check");
+    REQUIRE(h_sk_Send(c, "ok", 2, 0) == 2, "TCP send for RecvFrom address check");
     uint8_t sentinel[16]; memset(sentinel, 0xaa, sizeof sentinel); n = sizeof sentinel;
     CHECK(h_sk_RecvFrom(s, data, 2, 0x40, sentinel, &n) == 2 && !memcmp(data, "ok", 2) && n == 0 && sentinel[0] == 0xaa,
           "TCP RecvFrom reports addrlen 0 and does not copy stack bytes into addr");
-    uint32_t short_to = 40; CHECK(h_sk_SetSockOpt(s, 0xffff, 0x1006, &short_to, sizeof short_to) == 0, "short SO_RCVTIMEO for partial MSG_WAITALL");
+    uint32_t short_to = 40; REQUIRE(h_sk_SetSockOpt(s, 0xffff, 0x1006, &short_to, sizeof short_to) == 0, "short SO_RCVTIMEO for partial MSG_WAITALL");
     CHECK(h_sk_Send(c, "ab", 2, 0) == 2, "send 2 bytes before 5-byte MSG_WAITALL");
     g_game_errno = 115;
     CHECK(h_sk_Recv(s, data, 5, 0x40) == 2 && !memcmp(data, "ab", 2) && g_game_errno == 115, "a partial MSG_WAITALL receive returns its bytes without clobbering the game's errno");
@@ -278,7 +321,7 @@ int main(int argc, char **argv) {
 
     // Mode-specific checks: LAN isolation + broadcast peer fanout vs unrestricted online mode, and EOF does not trigger POLLPRI
     int eof_l = bound(1, la), eof_c = h_sk_Socket(2, 1, 0);
-    h_sk_Listen(eof_l, 1); h_sk_Connect(eof_c, la, 16);
+    REQUIRE(h_sk_Listen(eof_l, 1) == 0 && h_sk_Connect(eof_c, la, 16) == 0, "TCP EOF listener and connect");
     int eof_s = h_sk_Accept(eof_l, NULL, NULL); h_sk_Close(eof_c);
     dm_guest_sleep_ns(20000000);
     sk_pollfd eofp = {eof_s, 1 | 2, 0};
@@ -306,7 +349,7 @@ int main(int argc, char **argv) {
         h_sk_Close(no_bc);
 
         atomic_store(&g_lan_fanout_loopback, 1);
-        CHECK(h_nsk_SendTo(u, "bc1", 3, 0, bcast, 16) == 3, "unconnected broadcast fans out");
+        REQUIRE(h_nsk_SendTo(u, "bc1", 3, 0, bcast, 16) == 3, "unconnected broadcast fans out");
         n = sizeof from; memset(data, 0, sizeof data);
         CHECK(h_sk_RecvFrom(v, data, sizeof data, 0, from, &n) == 3 && !memcmp(data, "bc1", 3) && port_of(from) == port_of(a),
               "fanout delivers datagram to mock peer on its interface");
@@ -316,13 +359,13 @@ int main(int argc, char **argv) {
         uint8_t peer_out[16] = {0}; n = sizeof peer_out;
         CHECK(h_sk_GetPeerName(bc_conn, peer_out, &n) == 0 && !memcmp(peer_out + 4, bcast + 4, 4) && port_of(peer_out) == port_of(b),
               "GetPeerName reports the virtual broadcast peer");
-        CHECK(h_sk_Send(bc_conn, "bc2", 3, 0) == 3, "connected send fans out to broadcast peers");
+        REQUIRE(h_sk_Send(bc_conn, "bc2", 3, 0) == 3, "connected send fans out to broadcast peers");
         memset(data, 0, sizeof data);
         CHECK(h_sk_Recv(v, data, sizeof data, 0) == 3 && !memcmp(data, "bc2", 3), "connected fanout delivers datagram to peer");
         h_sk_Close(bc_conn);
         atomic_store(&g_lan_fanout_loopback, 0);
         dm_net_set_ldn_peers(mock_ldn_peers);
-        CHECK(h_nsk_SendTo(u, "ldn", 3, 0, bcast, 16) == 3, "broadcast fans out to LDN room peers");
+        REQUIRE(h_nsk_SendTo(u, "ldn", 3, 0, bcast, 16) == 3, "broadcast fans out to LDN room peers");
         memset(data, 0, sizeof data);
         CHECK(h_sk_Recv(v, data, sizeof data, 0) == 3 && !memcmp(data, "ldn", 3), "LDN room peer receives broadcast datagram");
         dm_net_set_ldn_peers(NULL);
@@ -333,28 +376,83 @@ int main(int argc, char **argv) {
               "online mode sets real kernel IP_TTL");
     }
 
-    // nifm: the on-hold sequence is the offline one; SubmitNetworkRequestAndWait settles immediately; IP config prefers wifi_ipconfig in lan mode
+    // nifm: the on-hold sequence is the offline one; SubmitNetworkRequestAndWait settles immediately; IP config prefers wifi_ipconfig in lan mode.
+    // DM_NETWORK=lan requires SetLocalNetworkMode(true) for a submitted request to settle as available; DM_NETWORK=online accepts both internet and local-mode requests.
     h_nifm_Submit();
-    CHECK(!h_nifm_Available(), "unavailable while the request is on hold");
+    CHECK(!h_nifm_Available() && !h_nifm_HandleErr(), "unavailable while the request is on hold");
     CHECK(h_nifm_OnHold(), "the request is on hold at the first query");
     CHECK(!h_nifm_OnHold(), "and settled at the next");
     uint32_t ip = 0, mask = 0, gw = 1, dns0 = 2, dns1 = 3, want = 0, want_mask = 0; int have = !dm_net_ipconfig(&want, &want_mask);
     if (!online) CHECK(have && want == htonl(0xc0a8010au) && want_mask == htonl(0xffffff00u) && atomic_load(&g_lan_wifi_calls) > 0,
                        "lan mode nifm prefers the registered wifi_ipconfig hook");
     else CHECK(atomic_load(&g_lan_wifi_calls) == 0, "online mode skips lan discovery wifi_ipconfig hook");
-    CHECK(h_nifm_Available() == have, "available exactly when the host has an interface");
+    int want_internet = online ? have : 0;
+    CHECK(h_nifm_Available() == want_internet && h_nifm_HandleErr() == (unsigned)want_internet,
+          "default internet request settles available only in online mode, not lan");
     CHECK((h_nifm_GetIp(&ip) == RES_OK) == have && ip == want, "GetCurrentPrimaryIpAddress is that interface's address");
     CHECK((dm_nifm_config(&ip, &mask, &gw, &dns0, &dns1) == RES_OK) == have && ip == want && mask == want_mask && !gw && !dns0 && !dns1,
           "dm_nifm_config fills address and mask and clears gateway/DNS");
     h_nifm_Cancel();
     CHECK(!h_nifm_Available(), "a cancelled request is unavailable");
     dm_nifm_set_local_mode(1);
-    CHECK(h_nifm_Available() == have, "SetLocalNetworkMode(true) makes nifm available in network mode");
-    dm_nifm_set_local_mode(0);
-    CHECK(!h_nifm_Available(), "SetLocalNetworkMode(false) clears local network availability");
-    dm_nifm_submit_wait();
-    CHECK(!h_nifm_OnHold() && h_nifm_Available() == have, "SubmitNetworkRequestAndWait settles before returning");
+    CHECK(!h_nifm_Available() && !h_nifm_HandleErr(), "SetLocalNetworkMode(true) alone does not submit a request");
+    h_nifm_Submit();
+    CHECK(!h_nifm_Available(), "local-mode SubmitNetworkRequest stays unavailable while on hold");
+    CHECK(h_nifm_OnHold() && !h_nifm_OnHold(), "local-mode request settles after one on-hold query");
+    CHECK(h_nifm_Available() == have && h_nifm_HandleErr() == (unsigned)have, "settled local-mode request is available when the host has an interface");
     h_nifm_Cancel();
+    CHECK(!h_nifm_Available(), "cancelling clears availability while local mode stays configured");
+    dm_nifm_submit_wait();
+    CHECK(!h_nifm_OnHold() && h_nifm_Available() == have, "local-mode SubmitNetworkRequestAndWait settles before returning");
+    dm_nifm_set_local_mode(0);
+    CHECK(h_nifm_Available() == want_internet, "SetLocalNetworkMode(false) returns to internet-request rules");
+    h_nifm_Cancel();
+    dm_nifm_submit_wait();
+    CHECK(!h_nifm_OnHold() && h_nifm_Available() == want_internet, "internet SubmitNetworkRequestAndWait settles available only in online mode");
+    h_nifm_Cancel();
+
+    // The request settles whichever question the game asks: IsNetworkRequestOnHold and IsNetworkAvailable read the same state on Horizon, and the service moves it on by itself
+    for (int local = 0; local <= 1; local++) {
+        int ready = online || local ? have : 0;
+        dm_nifm_set_local_mode(local);
+        h_nifm_Submit();
+        int polls = polls_until_available();
+        if (polls != (ready ? 2 : 0)) fprintf(stderr, "local mode %d: IsNetworkAvailable first true at query %d of 1,000 (0 = never)\n", local, polls);
+        CHECK(polls == (ready ? 2 : 0), "polling only IsNetworkAvailable: on hold at the first query, settled at the second");
+        CHECK(!h_nifm_OnHold() && h_nifm_Available() == ready, "a request settled that way is no longer on hold, and stays settled");
+        h_nifm_Cancel();
+        int submits = submits_until_available();
+        if (submits != (ready ? 2 : 0)) fprintf(stderr, "local mode %d: IsNetworkAvailable first true after submission %d of 1,000 (0 = never)\n", local, submits);
+        CHECK(submits == (ready ? 2 : 0), "submitting a request that is on hold again does not start its hold over");
+        h_nifm_Cancel();
+        h_nifm_Submit();
+        CHECK(!h_nifm_Available() && h_nifm_OnHold(), "not available yet is still on hold, never a refused request");
+        CHECK(h_nifm_Available() == ready && !h_nifm_OnHold(), "and settled after both questions");
+        h_nifm_Submit();
+        int first = h_nifm_OnHold(), second = h_nifm_OnHold();
+        CHECK(first && !second && h_nifm_Available() == ready, "waiting on IsNetworkRequestOnHold: on hold once, then settled");
+        h_nifm_Submit();
+        for (int i = 0; i < 3; i++) CHECK(!h_nifm_HandleErr(), "nothing to resolve while the request is on hold");
+        CHECK(h_nifm_OnHold(), "HandleNetworkRequestErrorResult does not settle a request on hold");
+        h_nifm_Submit(); h_nifm_Available(); h_nifm_Cancel();
+        CHECK(polls_until_available() == 0 && !h_nifm_OnHold(), "a request cancelled while on hold is gone");
+    }
+    dm_nifm_set_local_mode(0);
+
+    // POSIX libc close / fcntl / read / write / poll route open host sockets (raw or SDK 21 0x03030000-tagged) to dm_sk_* and forward regular nnmusl fds (0..63) to SDK libc.
+    int pf = h_sk_Socket(2, 2, 0);
+    CHECK(pf >= DM_NET_FD_BASE, "POSIX routing test socket allocated in network range");
+    int tpf = pf | SK_NNMUSL_SOCK_TAG;
+    sk_pollfd tpoll = {tpf, SK_POLLOUT, 0};
+    CHECK(h_libc_Poll(&tpoll, 1, 0) == 1 && tpoll.fd == tpf && (tpoll.revents & SK_POLLOUT), "POSIX poll unwraps SDK 21 0x03030000-tagged host socket without mutating fd");
+    CHECK((h_libc_Fcntl(tpf, 3, 0) & 0x800) == 0 && h_libc_Fcntl(tpf, 4, 0x800) == 0 && (h_libc_Fcntl(pf, 3, 0) & 0x800), "POSIX fcntl configures open host socket (raw and SDK 21 tagged)");
+    CHECK(g_sdk_fcntl_fd == -1, "POSIX fcntl on host socket does not fall through to SDK");
+    CHECK(h_libc_Close(tpf) == 0 && g_sdk_close_fd == -1, "POSIX close closes open SDK 21 tagged host socket without calling SDK");
+    char fbuf[4] = {0};
+    CHECK(h_libc_Fcntl(3, 4, 0x800) == 42 && g_sdk_fcntl_fd == 3 && g_sdk_fcntl_cmd == 4 && g_sdk_fcntl_arg == 0x800, "POSIX fcntl forwards non-socket fd to SDK");
+    CHECK(h_libc_Read(3, fbuf, sizeof fbuf) == 4 && g_sdk_read_fd == 3 && !memcmp(fbuf, "RRRR", 4), "POSIX read forwards non-socket fd to SDK");
+    CHECK(h_libc_Write(3, "ok", 2) == 2 && g_sdk_write_fd == 3, "POSIX write forwards non-socket fd to SDK");
+    CHECK(h_libc_Close(3) == 0 && g_sdk_close_fd == 3, "POSIX close forwards non-socket fd to SDK");
 
     h_sk_Close(u); h_sk_Close(v); h_sk_Close(event);
     CHECK(atomic_load(&g_wait_depth) == 0, "no wait left the guest core released");

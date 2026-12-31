@@ -149,7 +149,7 @@ class Unit(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'main0_gs is not the body with the capture epilogue'): dmsh_side.vs_unit(bad, pv, vv)
 
     def test_viewport_mask_keeps_unculled_main0_gs(self):   # vs_viewport_mask culls raster entries only, so main0_gs stays a whole unculled copy
-        src = single(['float4'], ids=', constant uint& mask [[buffer(1)]]').replace('    float4 acc = u;\n', '    float4 acc = u;\n    gl_BuiltIn_5253[0] = as_type<int>(mask);\n')
+        src = single(['float4'], ids=', constant uint& mask [[buffer(1)]]').replace('    float4 acc = u;\n', '    float4 acc = u;\n    gl_ViewportMask[0] = as_type<int>(mask);\n')
         raster, unculled = dmsh_entry.vs_viewport_mask(src)
         full = dmsh_entry.vs_depth(raster)[1] + dmsh_geometry.capture(unculled)
         u, pn, vn = unit(full)
@@ -159,10 +159,23 @@ class Unit(unittest.TestCase):
         self.assertIn('dm_vertex_viewport_mask & 1u', u[:ue['main0_gs']['start']])
         self.assertEqual(pn, {'entry': 'main0_p', 'entry_z': 'main0_zp', 'entry_wl': 'main0_wl', 'entry_z_wl': 'main0_z_wl'})
         # Without wide-line entries either, dm_vs_body_o is not emitted unused
-        src_nw = single(['float4'], ids=', constant uint& mask [[buffer(1)]], uint gl_ViewIndex [[amplification_id]]').replace('    float4 acc = u;\n', '    float4 acc = u;\n    gl_BuiltIn_5253[0] = as_type<int>(mask);\n')
+        src_nw = single(['float4'], ids=', constant uint& mask [[buffer(1)]], uint gl_ViewIndex [[amplification_id]]').replace('    float4 acc = u;\n', '    float4 acc = u;\n    gl_ViewportMask[0] = as_type<int>(mask);\n')
         r_nw, u_nw = dmsh_entry.vs_viewport_mask(src_nw)
         u2, _, _ = unit(dmsh_entry.vs_depth(r_nw)[1] + dmsh_geometry.capture(u_nw))
         self.assertNotIn('dm_vs_body_o', u2)
+
+    def test_bias_clamp_single_entry_unit_and_cut(self):
+        full = source(['float4', 'uint4'])
+        pv, _ = dmsh_pull.variant(full); vv, _ = dmsh_vin.variant(full)
+        u, pn, vn, bn = dmsh_side.vs_unit(full, pv, vv, with_bias=True)
+        self.assertEqual(u.count(BODY), 1)
+        self.assertEqual(bn, {'entry': 'main0_bc', 'entry_v': 'main0_v_bc'})
+        self.assertIn(f'constant bool dm_bc_z0 [[function_constant({dmsh_side.dmsh_abi.BIAS_Z0_FC})]];', u)
+        self.assertIn('float2 dm_zw [[user(locn0)]];', u)
+        self.assertIn('if (!dm_bc_z0) { ' + dmsh_side.VS_DEPTH + ' }', u)
+        self.assertNotIn('main0_z_bc', u)
+        self.assertNotIn('main0_p_bc', u)
+        self.assertNotIn('main0_zv_bc', u)
 
     def test_main0_gs_two_returns_on_one_line(self):
         src = single(['float4'], ret=False).replace('    return out;\n', '    if (acc.x > 5.0) { return out; } else { return out; }\n')
@@ -213,7 +226,7 @@ class Libraries(unittest.TestCase):
                     self.assertLess(len(self.one(d, cut, sdk, 'main0_gs')), len(self.one(d, plain, sdk, 'main0_gs')))   # one epilogue where there were two
 
     def test_a_unit_without_the_pulling_library_and_one_without_wide_lines(self):
-        vpm = single(['float4'], ids=', constant uint& mask [[buffer(1)]]').replace('    float4 acc = u;\n', '    float4 acc = u;\n    gl_BuiltIn_5253[0] = as_type<int>(mask);\n')
+        vpm = single(['float4'], ids=', constant uint& mask [[buffer(1)]]').replace('    float4 acc = u;\n', '    float4 acc = u;\n    gl_ViewportMask[0] = as_type<int>(mask);\n')
         vpm_r, vpm_u = dmsh_entry.vs_viewport_mask(vpm)
         vpm_full = dmsh_entry.vs_depth(vpm_r)[1] + dmsh_geometry.capture(vpm_u)
         with tempfile.TemporaryDirectory() as t:
@@ -250,11 +263,11 @@ class FakeMetal:
 
 
 class BuildStep(unittest.TestCase):
-    PULLED, SHADOWED = {'main0_p', 'main0_zp', 'main0_wl', 'main0_z_wl'}, {'main0_v', 'main0_zv'}
+    PULLED, SHADOWED, BIAS, BIAS_V = {'main0_p', 'main0_zp', 'main0_wl', 'main0_z_wl'}, {'main0_v', 'main0_zv'}, {'main0_bc'}, {'main0_bc', 'main0_v_bc'}
 
     def setUp(self):
         tree = ast.parse((pathlib.Path(__file__).resolve().parents[1] / 'tools/dmsh_build.py').read_text())
-        self.code = compile(ast.Module(body=[n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('vs_libraries', 'pull_finish', 'vin_finish', 'write_refl')], type_ignores=[]), '<vertex libraries>', 'exec')
+        self.code = compile(ast.Module(body=[n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('label_dir', 'stage_dir', 'vs_libraries', 'pull_finish', 'vin_finish', 'write_refl')], type_ignores=[]), '<vertex libraries>', 'exec')
         self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
         self.root = pathlib.Path(self.tmp.name)
         for d in ('mac', 'ios', 'w'): (self.root / d).mkdir()
@@ -263,9 +276,9 @@ class BuildStep(unittest.TestCase):
 
     def run_step(self, full, ios=True, ios_pull=True, fail=()):   # → (what vs_libraries returns or the error it raises, the Metal cache's calls, the lines printed, the namespace)
         lines = []; mtl = FakeMetal(fail); written = {}
-        ns = dict(os=os, re=__import__('re'), subprocess=subprocess, out=str(self.root / 'mac'), IOSOUT=str(self.root / 'ios') if ios else None, w=str(self.root / 'w'),
+        ns = dict(os=os, re=__import__('re'), subprocess=subprocess, out=str(self.root / 'mac'), IOSOUT=str(self.root / 'ios') if ios else None, STAGE_DIR={}, w=str(self.root / 'w'),
                   TARGETS={'mac', 'ios'} if ios else {'mac'}, IOS_PULL=ios_pull, MTL=mtl, dmsh_pull=dmsh_pull, dmsh_vin=dmsh_vin, dmsh_side=dmsh_side,
-                  PULL_STATS=collections.Counter(), VIN_STATS=collections.Counter(), print=lambda *a, **k: lines.append(' '.join(map(str, a))),
+                  PULL_STATS=collections.Counter(), VIN_STATS=collections.Counter(), BC_STATS=collections.Counter(), print=lambda *a, **k: lines.append(' '.join(map(str, a))),
                   written=written, atomic_json=lambda path, refl: written.update({pathlib.Path(path).parent.name: refl}))
         exec(self.code, ns)
         msl = self.root / 'w' / 'k_b.metal'; msl.write_text(full)
@@ -278,39 +291,40 @@ class BuildStep(unittest.TestCase):
 
     def test_one_compile_a_target(self):
         got, mtl, lines, ns = self.run_step(source(['float4', 'uint4']))
-        self.assertEqual(mtl.calls, [(t, ['_b', '_bp', '_bv'], [self.PULLED, self.SHADOWED]) for t in ('mac', 'ios')])   # where there were three compiles a target
+        self.assertEqual(mtl.calls, [(t, ['_b', '_bp', '_bv', '_bd'], [self.PULLED, self.SHADOWED, self.BIAS_V]) for t in ('mac', 'ios')])   # where there were three compiles a target
         self.assertEqual(mtl.units['mac'], mtl.units['ios'])
         self.assertEqual(got, {'pull': {'entry': 'main0_p', 'entry_z': 'main0_zp', 'slot': 16, 'inputs': [0, 1], 'entry_wl': 'main0_wl', 'entry_z_wl': 'main0_z_wl'},
-                               'vin': {'entry': 'main0_v', 'entry_z': 'main0_zv', 'shadow': [{'location': 1, 'float': 16, 'sint': 17}]}})
+                               'vin': {'entry': 'main0_v', 'entry_z': 'main0_zv', 'shadow': [{'location': 1, 'float': 16, 'sint': 17}]},
+                               'bias_depth': {'entry': 'main0_bc', 'entry_v': 'main0_v_bc'}})
         self.assertEqual(lines, [])
-        self.assertEqual((dict(ns['PULL_STATS']), dict(ns['VIN_STATS'])), ({'generated': 1, 'unit': 1}, {'generated': 1, 'inputs': 1, 'float only': 0}))
+        self.assertEqual((dict(ns['PULL_STATS']), dict(ns['VIN_STATS']), dict(ns['BC_STATS'])), ({'generated': 1, 'unit': 1}, {'generated': 1, 'inputs': 1, 'float only': 0}, {'generated': 1}))
         self.assertTrue(all(ns['written'][t]['chain_metal_cut'] for t in ('mac', 'ios')))
 
     def test_no_integer_input(self):
         got, mtl, lines, _ = self.run_step(source(['float4']), ios=False)
-        self.assertEqual(mtl.calls, [('mac', ['_b', '_bp'], [self.PULLED])])
-        self.assertEqual(sorted(got), ['pull']); self.assertEqual(lines, [])
+        self.assertEqual(mtl.calls, [('mac', ['_b', '_bp', '_bd'], [self.PULLED, self.BIAS])])
+        self.assertEqual(sorted(got), ['bias_depth', 'pull']); self.assertEqual(lines, [])
 
     def test_a_target_without_the_pulling_library(self):   # DMSH_IOS_PULL=0: the reflection, one for both targets, names the same entry points
         got, mtl, _, _ = self.run_step(source(['float4', 'uint4']), ios_pull=False)
-        self.assertEqual(mtl.calls, [('mac', ['_b', '_bp', '_bv'], [self.PULLED, self.SHADOWED]), ('ios', ['_b', '_bv'], [self.SHADOWED])])
+        self.assertEqual(mtl.calls, [('mac', ['_b', '_bp', '_bv', '_bd'], [self.PULLED, self.SHADOWED, self.BIAS_V]), ('ios', ['_b', '_bv', '_bd'], [self.SHADOWED, self.BIAS_V])])
         self.assertNotIn('dm_fetch', mtl.units['ios']); self.assertIn('dm_fetch', mtl.units['mac'])
-        self.assertEqual((got['pull']['entry'], got['vin']['entry']), ('main0_p', 'main0_v'))
-        got, mtl, _, ns = self.run_step(source(['float4']), ios_pull=False)   # and with no shadow-input library either, nothing shares the plain source's compile there
-        self.assertEqual(mtl.calls, [('mac', ['_b', '_bp'], [self.PULLED]), ('ios', '_b')])
-        self.assertEqual(got['pull']['entry'], 'main0_p')
+        self.assertEqual((got['pull']['entry'], got['vin']['entry'], got['bias_depth']['entry']), ('main0_p', 'main0_v', 'main0_bc'))
+        got, mtl, _, ns = self.run_step(source(['float4']), ios_pull=False)   # iOS still cuts _bd alongside _b when pulling is off
+        self.assertEqual(mtl.calls, [('mac', ['_b', '_bp', '_bd'], [self.PULLED, self.BIAS]), ('ios', ['_b', '_bd'], [self.BIAS])])
+        self.assertEqual((got['pull']['entry'], got['bias_depth']['entry']), ('main0_p', 'main0_bc'))
         self.assertTrue(ns['written']['mac']['chain_metal_cut'])
-        self.assertNotIn('chain_metal_cut', ns['written']['ios'])
+        self.assertTrue(ns['written']['ios']['chain_metal_cut'])
 
     def test_a_layer_shader_keeps_its_shadow_input_library_a_compile_of_its_own(self):   # that library repeats main0_l for the host (vin_fn), and one unit cannot hold it twice
         got, mtl, lines, _ = self.run_step(source(['float4', 'uint4'], tail=LAYER), ios=False)
-        self.assertEqual(mtl.calls, [('mac', ['_b', '_bp'], [self.PULLED]), ('mac', '_bv')])
-        self.assertEqual((got['pull']['entry'], got['vin']), ('main0_p', {'entry': 'main0', 'entry_z': 'main0_z', 'shadow': [{'location': 1, 'float': 16, 'sint': 17}]}))
+        self.assertEqual(mtl.calls, [('mac', ['_b', '_bp', '_bd'], [self.PULLED, self.BIAS]), ('mac', '_bv')])
+        self.assertEqual((got['pull']['entry'], got['vin'], got['bias_depth']), ('main0_p', {'entry': 'main0', 'entry_z': 'main0_z', 'shadow': [{'location': 1, 'float': 16, 'sint': 17}]}, {'entry': 'main0_bc'}))
         self.assertEqual(lines, [])
 
     def test_a_unit_that_does_not_build_is_compiled_library_by_library(self):
         got, mtl, lines, ns = self.run_step(source(['float4', 'uint4']), fail={('ios', 'unit')})
-        units = [(t, ['_b', '_bp', '_bv'], [self.PULLED, self.SHADOWED]) for t in ('mac', 'ios')]
+        units = [(t, ['_b', '_bp', '_bv', '_bd'], [self.PULLED, self.SHADOWED, self.BIAS_V]) for t in ('mac', 'ios')]
         self.assertEqual(mtl.calls, units + [('mac', '_b'), ('ios', '_b'), ('mac', '_bv'), ('ios', '_bv'), ('mac', '_bp'), ('ios', '_bp')])
         self.assertEqual((got['pull']['entry'], got['pull']['entry_wl'], got['vin']['entry']), ('main0', 'main0_wl', 'main0'))   # each library's own names
         self.assertEqual(len(lines), 1); self.assertRegex(lines[0], r'^\[RED\] k: its libraries do not build from one compile \(.*\): each is compiled from its own source$')
@@ -328,7 +342,7 @@ class BuildStep(unittest.TestCase):
     def test_a_source_that_does_not_compile_is_the_callers_failure(self):   # finish builds it again without its extras, or reports the shader: no red line of the unit's
         got, mtl, lines, ns = self.run_step(source(['float4']), ios=False, fail={'unit', '_b'})
         self.assertIsInstance(got, subprocess.CalledProcessError)
-        self.assertEqual(mtl.calls, [('mac', ['_b', '_bp'], [self.PULLED]), ('mac', '_b')]); self.assertEqual(lines, []); self.assertEqual(ns['PULL_STATS']['unit failed'], 0)
+        self.assertEqual(mtl.calls, [('mac', ['_b', '_bp', '_bd'], [self.PULLED, self.BIAS]), ('mac', '_b')]); self.assertEqual(lines, []); self.assertEqual(ns['PULL_STATS']['unit failed'], 0)
 
     def test_no_pulling_library_no_unit(self):
         full = source(['float4', 'uint4']).replace('[[attribute(1)]]', '[[attribute(32)]]')   # an input the layout block does not hold

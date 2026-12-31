@@ -7,6 +7,7 @@
 #include <sys/file.h>
 #include <sys/stat.h>
 #include <fcntl.h>
+#include <TargetConditionals.h>
 #include <unistd.h>
 #include "cloud_saves.h"
 #include "save_archive.h"
@@ -16,7 +17,9 @@ static NSString *save, *vault, *compat, *title, *device, *cloud, *gameVersion;
 static dispatch_queue_t queue;
 static dispatch_group_t workers;
 static BOOL playing, localSafe, initialized;
+#if !TARGET_OS_IPHONE
 static int lease = -1;
+#endif
 static const unsigned long long MAX_REVISION = 270ULL << 20;
 static NSString *const suffix = @".nxsave";
 static void fail(NSString *message) { @throw [NSException exceptionWithName:@"SaveContinuity" reason:message userInfo:nil]; }
@@ -200,11 +203,15 @@ static void initialize(void) {
     const char *c = getenv("NXE_CLOUD_FOLDER"); cloud = c && *c ? @(c) : nil; initialized = YES;
 }
 static void lockGame(void) {
+#if !TARGET_OS_IPHONE
     if (lease >= 0) return;
     int fd = open(at(vault, @"game.lock").fileSystemRepresentation, O_CREAT | O_RDWR | O_NOFOLLOW, 0600);
     need(fd >= 0, @"Cannot lock this game's save history.");
     if (flock(fd, LOCK_EX | LOCK_NB)) { close(fd); fail(@"Another copy of this game is using its saves. Close it first."); }
     lease = fd; // Inherited by the Mac child; the parent never mutates saves while it runs.
+#else
+    // The serial cloud queue owns iOS access; no OS lock may survive suspension.
+#endif
 }
 static void coordinate(NSURL *url, BOOL writing, void (^accessor)(NSURL *)) {
     NSFileCoordinator *c = [[NSFileCoordinator alloc] initWithFilePresenter:nil];

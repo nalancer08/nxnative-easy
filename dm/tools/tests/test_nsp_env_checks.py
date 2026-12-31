@@ -21,11 +21,11 @@ import dmsh_chain  # noqa: E402
 import tool_lock  # noqa: E402
 
 
-def fake_run(sdk_rc=0, devdir='/Applications/Xcode.app/Contents/Developer', xlate=(0, 'f21af1efa737a270\n', ''), translated='0', calls=None):
+def fake_run(sdk_rc=0, sdk='27.1', devdir='/Applications/Xcode.app/Contents/Developer', xlate=(0, 'f21af1efa737a270\n', ''), translated='0', calls=None):
     def run(cmd, **kw):
         cmd = [str(c) for c in cmd]
         if calls is not None: calls.append(cmd)
-        if cmd[:2] == ['xcrun', '--sdk']: return subprocess.CompletedProcess(cmd, sdk_rc, '' if sdk_rc else '27.1\n', 'xcrun: error: SDK "iphoneos" cannot be located' if sdk_rc else '')
+        if cmd[:2] == ['xcrun', '--sdk']: return subprocess.CompletedProcess(cmd, sdk_rc, '' if sdk_rc else sdk + '\n', 'xcrun: error: SDK "iphoneos" cannot be located' if sdk_rc else '')
         if cmd[0] == 'xcode-select': return subprocess.CompletedProcess(cmd, 0, devdir + '\n', '')
         if cmd[0] == 'sysctl': return subprocess.CompletedProcess(cmd, 0, translated + '\n', '')
         if cmd[-1] == '--source-sha':
@@ -78,6 +78,23 @@ class Prereqs(unittest.TestCase):
         self.check(mac=True, sdk_rc=1)
         self.assertFalse(any('iphoneos' in c for c in self.calls))
 
+    def test_old_sdk_stops_before_the_metal_check(self):   # Xcode 26.3: the host's compile would fail on MetalFX properties, after the whole extraction
+        for mac, sdk in ((True, 'macosx'), (False, 'iphoneos')):
+            with self.subTest(sdk=sdk):
+                with self.assertRaisesRegex(nsp.BuildError, rf'{sdk} SDK is 26\.2\).*Xcode 27\.0 or later'): self.check(mac=mac, sdk='26.2')
+                self.assertFalse(any('metal' in c for c in self.calls))
+                self.assertEqual(sum(1 for c in self.calls if '--show-sdk-version' in c), 1)
+
+    def test_minimum_newer_or_unreadable_sdk_goes_on(self):
+        for sdk in ('27', '27.0', '27.2', '28.0', ''):
+            with self.subTest(sdk=sdk):
+                self.check(mac=False, sdk=sdk)
+                self.assertEqual(sum(1 for c in self.calls if '--show-sdk-version' in c), 1)
+
+    def test_sdk_check_uses_min_sdk_not_minor_xcode(self):   # Xcode minor releases may ship the previous minor SDK (e.g. Xcode 26.3 -> SDK 26.2)
+        with mock.patch.object(nsp.own_compilers, 'MIN_XCODE_VERSION', '27.2'), mock.patch.object(nsp.own_compilers, 'MIN_SDK_VERSION', '27.0'):
+            self.check(mac=True, sdk='27.1')
+
     def test_translator_runs_once_with_the_scripts_environment(self):
         run = mock.Mock(side_effect=fake_run())
         with tempfile.TemporaryDirectory() as d, mock.patch.object(nsp.subprocess, 'run', run):
@@ -124,6 +141,30 @@ class Rosetta(unittest.TestCase):
 
     def test_other_systems_are_not_asked(self):
         with mock.patch.object(nsp.sys, 'platform', 'linux'), mock.patch.object(nsp.subprocess, 'run', side_effect=AssertionError): nsp.check_native_python()
+
+
+class AppleSilicon(unittest.TestCase):   # the Mac host runs the game's arm64 code natively: --platform mac / mac-app and the heap check need Apple silicon
+    def check(self, rc, out, machine, platform='darwin'):
+        def sysctl(cmd, **kw):
+            return subprocess.CompletedProcess(cmd, rc, out, '' if rc == 0 else 'sysctl: sysctl fmt -1 1024 1: Operation not permitted\n')
+        with mock.patch.object(nsp.sys, 'platform', platform), mock.patch.object(nsp.subprocess, 'run', side_effect=sysctl), \
+                mock.patch.object(nsp.os, 'uname', return_value=types.SimpleNamespace(machine=machine)):
+            return nsp.apple_silicon()
+
+    def test_native_arm64_does_not_ask_sysctl(self):   # avoids Seatbelt sysctl refusal on Apple silicon
+        with mock.patch.object(nsp.sys, 'platform', 'darwin'), mock.patch.object(nsp.os, 'uname', return_value=types.SimpleNamespace(machine='arm64')), \
+                mock.patch.object(nsp.subprocess, 'run', side_effect=AssertionError):
+            self.assertTrue(nsp.apple_silicon())
+
+    def test_x86_64_asks_sysctl_for_rosetta_vs_intel(self):   # 1 under Rosetta on Apple silicon; 0 or refused/missing on an Intel Mac (or Rosetta in a sandbox)
+        self.assertTrue(self.check(0, '1\n', 'x86_64'))
+        self.assertFalse(self.check(0, '0\n', 'x86_64'))
+        self.assertFalse(self.check(1, '', 'x86_64'))
+
+    def test_other_systems_are_not_asked(self):
+        with mock.patch.object(nsp.sys, 'platform', 'linux'), mock.patch.object(nsp.os, 'uname', return_value=types.SimpleNamespace(machine='arm64')), \
+                mock.patch.object(nsp.subprocess, 'run', side_effect=AssertionError):
+            self.assertFalse(nsp.apple_silicon())
 
 
 class ChainCheck(unittest.TestCase):   # dmsh_build.py run directly (tool_lock.check_tools) names the translator that does not run, not an empty `xlate_source`

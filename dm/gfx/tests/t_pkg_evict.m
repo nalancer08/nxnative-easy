@@ -10,7 +10,7 @@ uint64_t now_ns(void) { return bp_now(); }
 static int checks, failed;
 #define CHECK(label, c) do { checks++; if (!(c)) { failed++; fprintf(stderr, "FAIL: %s (line %d)\n", label, __LINE__); } } while (0)
 static void finish(void) { CHECK("submission completes", mtl_wait(mtl_sub_commit(), 5000000000ull)); CHECK("GPU has no submission error", !mtl_last_commit_error()); }
-static int resident(id o) { pthread_mutex_lock(&g_res_mu); int r = [g_res_objects containsObject:o]; pthread_mutex_unlock(&g_res_mu); return r; }
+static int resident(id o) { os_unfair_lock_lock(&g_res_mu); int r = [g_res_objects containsObject:o]; os_unfair_lock_unlock(&g_res_mu); return r; }
 enum { NT = 4, ID0 = 401 };   // 0 idle, 1 used lately, 2 written by the GPU, 3 pinned
 static uint64_t entry(int id_, uint64_t *dummy) {   // the pool table's entry for id_ after a walk, in a submission of its own
     __unsafe_unretained id<MTLBuffer> tb = nil; uint64_t v;
@@ -57,7 +57,7 @@ int main(void) { @autoreleasepool {
     CHECK("the idle texture's serial no longer resolves to its copy", tex_get(t[0].serial) == nil);
     CHECK("the used, GPU-written and pinned ones stay", tex_get(t[1].serial) && tex_get(t[2].serial) && tex_get(t[3].serial));
     CHECK("its texture ID is marked", g_treg[ID0].evicted && !g_treg[ID0].view && !pool_seen(ID0));
-    mtl_sub_begin(); finish(); mtl_drain();
+    mtl_drain(); defer_drain_wait(); res_commit();
     @autoreleasepool { id<MTLTexture> c = copy[0]; CHECK("the freed copy left the residency set", !c || !resident(c)); }
     @autoreleasepool { id<MTLTexture> c = copy[1]; CHECK("the used one is still resident", c && resident(c)); }
     // The walk leaves it the dummy (it would make a texture this small up front), the others keep theirs
@@ -126,7 +126,33 @@ int main(void) { @autoreleasepool {
     g_treg[ID0 + 1].used = g_tu_now; { NvPkg *p = tex_get(t[1].serial); if (p) p->used_tu = g_tu_now; }
     was_n = g_evict_n; mtl_sub_begin(); finish();
     CHECK("return to normal stops sustained pressure sweep", g_evict_n == was_n && tex_get(t[0].serial));
-    pthread_mutex_lock(&g_smu); char why[256] = ""; int ok = own_check_locked(why, sizeof why); pthread_mutex_unlock(&g_smu);
+    // Critical pressure (lv == 2) uses PKG_IDLE_CRIT_DS (5 s) instead of PKG_IDLE_DS (30 s):
+    // a texture idle 10 s survives warn trim and non-pressure sweep, is evicted by critical trim, while a 2 s-idle texture survives critical trim.
+    uint32_t idle10 = g_tu_now - 100, idle2 = g_tu_now - 20;
+    g_treg[ID0].used = idle10; { NvPkg *p = tex_get(t[0].serial); if (p) p->used_tu = idle10; }
+    g_treg[ID0 + 1].used = idle2; { NvPkg *p = tex_get(t[1].serial); if (p) p->used_tu = idle2; }
+    was_n = g_evict_n; atomic_store(&g_mp_want, 1); mtl_sub_begin(); finish();
+    CHECK("10 s-idle texture survives warn trim (30 s cutoff)", g_evict_n == was_n && tex_get(t[0].serial) && tex_get(t[1].serial));
+    g_sweep_on = 1; g_sweep_last = 0; was_n = g_evict_n; mtl_sub_begin(); finish();
+    CHECK("10 s-idle texture survives non-pressure sweep (30 s cutoff)", g_evict_n == was_n && tex_get(t[0].serial) && tex_get(t[1].serial));
+    g_sweep_on = 0;
+    was_n = g_evict_n; atomic_store(&g_mp_want, 2); mtl_sub_begin(); finish();
+    CHECK("critical trim evicts 10 s-idle texture and keeps 2 s-idle texture", g_evict_n == was_n + 1 && tex_get(t[0].serial) == nil && tex_get(t[1].serial) != nil);
+    // Sustained critical pressure sweep also uses PKG_IDLE_CRIT_DS (5 s) without waiting a full 30 s.
+    ((uint32_t *)g_seen_buf.contents)[ID0 / 32] |= 1u << (ID0 % 32);
+    CHECK("reloaded for sustained critical-cutoff check", entry(ID0, NULL) != dummy && [tex_get(t[0].serial) isKindOfClass:[NvPkg class]]);
+    os_unfair_lock_lock(&g_rmu); seen_stamp_used(g_tu_now, 1); os_unfair_lock_unlock(&g_rmu);
+    g_treg[ID0].used = g_tu_now; { NvPkg *p = tex_get(t[0].serial); if (p) p->used_tu = g_tu_now; }
+    g_treg[ID0 + 1].used = g_tu_now; { NvPkg *p = tex_get(t[1].serial); if (p) p->used_tu = g_tu_now; }
+    mem_pressure_event(2);
+    was_n = g_evict_n; mtl_sub_begin(); finish();
+    CHECK("fresh texture survives initial critical trim before sustained sweep", g_evict_n == was_n && tex_get(t[0].serial));
+    g_tu_now += PKG_SWEEP_DS;   // 10 s later (>= PKG_SWEEP_DS and >= PKG_IDLE_CRIT_DS, < PKG_IDLE_DS)
+    g_treg[ID0 + 1].used = g_tu_now; { NvPkg *p = tex_get(t[1].serial); if (p) p->used_tu = g_tu_now; }
+    was_n = g_evict_n; mtl_sub_begin(); finish();
+    CHECK("sustained critical sweep evicts 10 s-idle texture using 5 s critical cutoff", g_evict_n == was_n + 1 && tex_get(t[0].serial) == nil && tex_get(t[1].serial) != nil);
+    mem_pressure_event(0);
+    os_unfair_lock_lock(&g_smu); char why[256] = ""; int ok = own_check_locked(why, sizeof why); os_unfair_lock_unlock(&g_smu);
     CHECK("resource owner invariants hold", ok);
     if (!ok) fprintf(stderr, "own_check_locked: %s\n", why);
     mtl_tex_unpin(t[3].serial);

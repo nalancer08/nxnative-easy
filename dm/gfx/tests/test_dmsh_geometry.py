@@ -81,7 +81,7 @@ vertex main0_out main0(uint vid [[vertex_id]], constant uint& mask [[buffer(0)]]
     out.gl_Position = float4(points ? float2(0.0) : positions[vid], 0.0, 1.0);
     out.gl_PointSize = 64.0;
     float bits = as_type<float>(mask);
-    spvArrayCopyFromStackToStack(gl_BuiltIn_5253, as_type<int>(bits).elements);
+    spvArrayCopyFromStackToStack(gl_ViewportMask, as_type<int>(bits));
     return out;
 }
 fragment float4 pixel() { return float4(1.0, 0.0, 0.0, 1.0); }
@@ -106,15 +106,49 @@ class GeometryReader(unittest.TestCase):
             dmsh_geometry.capture_input('unknown vertex_output;')
 
     def test_ordinary_reader_is_unchanged(self):
-        src = mask_reader().replace('    spvArrayCopyFromStackToStack(gl_BuiltIn_5253, as_type<int>(bits).elements);\n', '')
+        src = mask_reader().replace('    spvArrayCopyFromStackToStack(gl_ViewportMask, as_type<int>(bits));\n', '')
         self.assertEqual(dmsh_geometry.reader(src), src)
 
     def test_unknown_mask_expression_is_rejected(self):
-        for expression in ('gl_BuiltIn_5253[0] = 1;',
-                           'spvArrayCopyFromStackToStack(gl_BuiltIn_5253, as_type<int>(bits + 1.0).elements);'):
+        for expression in ('gl_ViewportMask[0] = 1;',
+                           'spvArrayCopyFromStackToStack(gl_ViewportMask, as_type<int>(bits + 1.0));'):
             with self.subTest(expression=expression), self.assertRaisesRegex(ValueError, 'viewport-mask expression'):
                 dmsh_geometry.reader(mask_reader().replace(
-                    'spvArrayCopyFromStackToStack(gl_BuiltIn_5253, as_type<int>(bits).elements);', expression))
+                    'spvArrayCopyFromStackToStack(gl_ViewportMask, as_type<int>(bits));', expression))
+
+    def test_translated_reader_viewport_mask_lowers_and_compiles(self):
+        root = Path(__file__).resolve().parents[3]
+        xlate = root / 'dm/gfx/tools/dmsh_xlate_bin/dmsh_xlate'
+        cross = root / 'dm/gfx/tools/spirv_cross_bin/spirv-cross'
+        if not xlate.is_file() or not cross.is_file():
+            self.skipTest('requires pinned dmsh_xlate and spirv-cross')
+        table = (root / 'dm/third_party/ryujinx/src/Ryujinx.Graphics.Shader/Decoders/InstTable.cs').read_text()
+        def inst(name, emitter=''):
+            pattern = r'Add\("([01x]{64})",\s*InstName\.' + name + r'\s*,'
+            if emitter: pattern += r'\s*InstEmit\.' + emitter + r'\s*,'
+            return int(re.search(pattern, table)[1].replace('x', '0'), 2) | (7 << 16)
+        ops = [inst('Ald') | (255 << 8) | (255 << 39) | (0x60 << 20),
+               inst('Ast') | (255 << 8) | (0x3a0 << 20), inst('Exit') | 15]
+        header = bytearray(0x50)
+        struct.pack_into('<5I', header, 0, (1 << 24) | (4 << 10) | (3 << 5) | 1, 0, 1 << 24, 7 << 24, 1)
+        with tempfile.TemporaryDirectory(prefix='dmsh_geometry_vpm_') as d:
+            work = Path(d); code = work / 'gs.bin'
+            code.write_bytes(header + struct.pack('<8Q', 0, *ops[:3], 0, 0, 0, 0))
+            (work / 'jobs.json').write_text(json.dumps([dict(
+                key='gs', stage='gs', code=str(code), geometry_topology=3,
+                tex={}, img={}, attr={}, fout={}, debug=True, reduced=True)]))
+            subprocess.run([str(xlate), str(work / 'jobs.json'), d], check=True, capture_output=True)
+            spv = work / 'gs.reader.spv'; dmsh_geometry.flatten_sets(spv)
+            r = subprocess.run([str(cross), *dmsh_chain.CROSS_MSL, str(spv)], check=True, capture_output=True, text=True)
+            self.assertIn('gl_ViewportMask', r.stdout)
+            lowered = dmsh_geometry.reader(r.stdout)
+            self.assertNotIn('gl_ViewportMask', lowered)
+            self.assertIn('dm_gs_viewport_mask', lowered)
+            if shutil.which('xcrun'):
+                msl = work / 'gs.reader.metal'; msl.write_text(lowered)
+                for sdk in ('macosx', 'iphoneos'):
+                    c = subprocess.run(['xcrun', '-sdk', sdk, 'metal', '-fsyntax-only', str(msl)], capture_output=True, text=True)
+                    self.assertEqual(c.returncode, 0, c.stderr)
 
     @unittest.skipUnless(sys.platform == 'darwin' and shutil.which('xcrun'), 'requires Metal on macOS')
     def test_mask_controls_viewport_zero_visibility(self):
@@ -461,6 +495,62 @@ class MeshPassthrough(unittest.TestCase):
                 r = subprocess.run(['xcrun', '-sdk', 'macosx', 'metal', '-c', '-fmodules-cache-path=' + d + '/modules', str(Path(d, 'm.metal')), '-o', str(Path(d, 'm.air'))], capture_output=True, text=True)
                 self.assertEqual(r.returncode, 0, r.stderr[-2000:])
 
+    def test_hoists_host_function_constants(self):
+        # Host function constants in VS, GS, or both must be hoisted once to file scope before namespace dm_v,
+        # so Metal exposes plain names (dm_sb_fits, not dm_g::dm_sb_fits) and never fails with duplicate indices.
+        import dmsh_abi, dmsh_rewrite
+        lean, reads = dmsh_geometry.lean(LEAN_KERNEL, 134)
+        fcs = dmsh_rewrite.SB_FITS_FC + dmsh_rewrite.SPARSE_LIVE_FC + dmsh_rewrite.BORDER_LIVE_FC
+        vs_fc = MESH_VS.replace('using namespace metal;\n', 'using namespace metal;\n' + fcs, 1)
+        gs_fc = (MESH_HEAD + '\n' + lean).replace('using namespace metal;\n', 'using namespace metal;\n' + fcs, 1)
+        for label, vsrc, gsrc in (('gs-only', MESH_VS, gs_fc), ('vs+gs', vs_fc, gs_fc)):
+            with self.subTest(label=label):
+                src = dmsh_mesh.compose(vsrc, gsrc, reads)
+                ns_v = src.index('namespace dm_v {')
+                for idx in (dmsh_abi.SB_FITS_FC, dmsh_abi.SPARSE_OFF_FC, dmsh_abi.BORDER_FC):
+                    tag = f'[[function_constant({idx})]]'
+                    self.assertEqual(src.count(tag), 1, f'{tag} must appear once')
+                    self.assertLess(src.index(tag), ns_v, f'{tag} must be hoisted before namespace dm_v')
+                if shutil.which('xcrun') and sys.platform == 'darwin':
+                    with tempfile.TemporaryDirectory() as d:
+                        Path(d, 'm.metal').write_text(src)
+                        r = subprocess.run(['xcrun', '-sdk', 'macosx', 'metal', '-c', '-fmodules-cache-path=' + d + '/modules',
+                                            str(Path(d, 'm.metal')), '-o', str(Path(d, 'm.air'))], capture_output=True, text=True)
+                        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        bad_gs = (MESH_HEAD + '\n' + lean).replace('using namespace metal;\n',
+            f'using namespace metal;\nconstant bool dm_sb_fits [[function_constant({dmsh_abi.SB_FITS_FC})]];\n', 1)
+        with self.assertRaisesRegex(ValueError, 'conflicting function_constant'):
+            dmsh_mesh.compose(vs_fc, bad_gs, reads)
+
+    def test_sb_fits_before_lean_and_compose(self):
+        # geometry_finish runs dmsh_rewrite.sb_fits on the full geometry kernel before dmsh_geometry.lean and dmsh_mesh.compose;
+        # verify the wrapped length-table check and dm_sb_fits survive both transforms and compile cleanly.
+        import dmsh_abi, dmsh_rewrite
+        b = dmsh_abi.SBLEN_BANK
+        full_gs = (MESH_HEAD + 'struct _dm_sblen { uint4 _m0[1]; };\n' + LEAN_KERNEL
+                   .replace('device uint* gp_s0 [[id(4)]];',
+                            f'device uint* gp_s0 [[id(4)]];\n    constant _dm_sblen* gp_c{b} [[id(5)]];', 1)
+                   .replace('uint _28 = atomic_fetch_add_explicit((device atomic_uint*)spvDescriptorSet0.gp_s0, 1u, memory_order_relaxed);',
+                            f'if ((uint(0) + (*spvDescriptorSet0.gp_c{b})._m0[0].x) < (*spvDescriptorSet0.gp_c{b})._m0[0].y)\n'
+                            '        atomic_fetch_add_explicit((device atomic_uint*)spvDescriptorSet0.gp_s0, 1u, memory_order_relaxed);', 1))
+        wrapped = dmsh_rewrite.sb_fits(full_gs)
+        self.assertIn(f'[[function_constant({dmsh_abi.SB_FITS_FC})]]', wrapped)
+        self.assertIn('(((dm_sb_fits_mask & 0x1u) != 0u) ||', wrapped)
+        lean, reads = dmsh_geometry.lean(wrapped, 134)
+        self.assertIn(f'[[function_constant({dmsh_abi.SB_FITS_FC})]]', lean)
+        self.assertIn('(((dm_sb_fits_mask & 0x1u) != 0u) ||', lean)
+        composed = dmsh_mesh.compose(MESH_VS, lean, reads)
+        tag = f'[[function_constant({dmsh_abi.SB_FITS_FC})]]'
+        self.assertEqual(composed.count(tag), 1)
+        self.assertLess(composed.index(tag), composed.index('namespace dm_v {'))
+        self.assertIn('(((dm_sb_fits_mask & 0x1u) != 0u) ||', composed)
+        if shutil.which('xcrun') and sys.platform == 'darwin':
+            with tempfile.TemporaryDirectory() as d:
+                Path(d, 'm.metal').write_text(composed)
+                r = subprocess.run(['xcrun', '-sdk', 'macosx', 'metal', '-c', '-fmodules-cache-path=' + d + '/modules',
+                                    str(Path(d, 'm.metal')), '-o', str(Path(d, 'm.air'))], capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+
     def test_large_vertices_take_fewer_triangles(self):
         # Donkey Kong Bananza's vertex output: 24 float4 and the point size, 388 bytes; 32 triangles (37,248 bytes) exceed Metal's 32 KB
         self.assertEqual(dmsh_mesh.out_bytes('struct main0_out\n{\n' + ''.join(f'    float4 m_{i} [[user(locn{i})]];\n' for i in range(23)) +
@@ -493,10 +583,39 @@ class MeshPassthrough(unittest.TestCase):
         self.assertIn('[[mesh]] void dm_mesh(', src)
         self.assertNotIn('dm_mesh_run', src.replace('struct dm_mesh_rec', ''))
 
-    def test_compose_rejects_clip_z(self):
+    def test_compose_clip_z(self):
         lean, _ = dmsh_geometry.lean(LEAN_KERNEL, 134)
-        with self.assertRaisesRegex(ValueError, 'clip z'):
-            dmsh_mesh.compose(MESH_VS, MESH_HEAD + lean, [2])
+        src = dmsh_mesh.compose(MESH_VS, MESH_HEAD + '\n' + lean, [2])
+        # Extract each composed mesh entry body to check ordering of raw clip-z capture vs GL depth remap
+        def entry_body(name):
+            m = re.search(rf'\[\[mesh\]\] void {name}\(.*?\n\{{(.*?)\n\}}', src, re.S)
+            self.assertIsNotNone(m, name)
+            return m[1]
+        for gl_name in ('dm_mesh', 'dm_mesh_run'):
+            body = entry_body(gl_name)
+            self.assertIn('main0_out dm_o = dm_vs_main0_z(', body)
+            store_at = body.index('dm_rec[dm_t * 1u + 0u] = as_type<float>(dm_o.gl_Position.z);')
+            fma_at = body.index('dm_o.gl_Position.z = fma(dm_o.gl_Position.z, 0.5, dm_o.gl_Position.w * 0.5);')
+            set_at = body.index('dm_m.set_vertex(dm_t, dm_o);')
+            self.assertLess(store_at, fma_at)
+            self.assertLess(fma_at, set_at)
+        for z_name in ('dm_mesh_z', 'dm_mesh_run_z'):
+            body = entry_body(z_name)
+            self.assertIn('main0_out dm_o = dm_vs_main0_z(', body)
+            self.assertIn('dm_rec[dm_t * 1u + 0u] = as_type<float>(dm_o.gl_Position.z);', body)
+            self.assertNotIn('fma(dm_o.gl_Position.z', body)
+        with self.assertRaisesRegex(ValueError, 'reads nothing'):
+            dmsh_mesh.compose(MESH_VS, MESH_HEAD + '\n' + lean, [])
+        no_z = MESH_VS[:MESH_VS.index('vertex main0_out main0_z(')]
+        with self.assertRaisesRegex(ValueError, 'main0_z'):
+            dmsh_mesh.compose(no_z, MESH_HEAD + '\n' + lean, [2])
+        if shutil.which('xcrun') and sys.platform == 'darwin':
+            with tempfile.TemporaryDirectory() as d:
+                Path(d, 'm.metal').write_text(src)
+                for sdk in ('macosx', 'iphoneos'):
+                    r = subprocess.run(['xcrun', '-sdk', sdk, 'metal', '-c', '-fmodules-cache-path=' + d + '/modules',
+                                        str(Path(d, 'm.metal')), '-o', str(Path(d, sdk + '.air'))], capture_output=True, text=True)
+                    self.assertEqual(r.returncode, 0, r.stderr[-2000:])
 
     @unittest.skipUnless(os.environ.get('DMSH_TEST_XLATE') and shutil.which('xcrun'), 'requires the offline translator and Metal compiler')
     def test_translated_primitive_id_crosses_mesh_groups(self):
@@ -630,10 +749,22 @@ MESH_RUN_VS = MESH_VS.replace('out.gl_Position = in.m_0 * spvDescriptorSet0.c[0]
 
 
 def mesh_fixture(out):
+    import dmsh_abi, dmsh_rewrite
     lean, reads = dmsh_geometry.lean(LEAN_KERNEL, 134)
+    # Guard the lean kernel's storage-buffer atomic with a bounded length-table test rewritten by sb_fits
+    # (as Donkey Kong Bananza's terrain culling shader 5d537f7630ec3671), exercising dm_sb_fits + sblen_skip
+    # on both the compute fallback path and the composed mesh pipeline.
+    b = dmsh_abi.SBLEN_BANK
+    lean_sb = (MESH_HEAD + 'struct _dm_sblen { uint4 _m0[1]; };\n' + lean
+               .replace('device uint* gp_s0 [[id(4)]];',
+                        f'device uint* gp_s0 [[id(4)]];\n    constant _dm_sblen* gp_c{b} [[id(5)]];', 1)
+               .replace('uint _28 = atomic_fetch_add_explicit((device atomic_uint*)spvDescriptorSet0.gp_s0, 1u, memory_order_relaxed);',
+                        f'if ((uint(0) + (*spvDescriptorSet0.gp_c{b})._m0[0].x) < (*spvDescriptorSet0.gp_c{b})._m0[0].y)\n'
+                        '        atomic_fetch_add_explicit((device atomic_uint*)spvDescriptorSet0.gp_s0, 1u, memory_order_relaxed);', 1))
+    lean_sb = dmsh_rewrite.sb_fits(lean_sb)
     keep = '\nfragment void depth_keep(constant spvDescriptorSetBuffer0& spvDescriptorSet0 [[buffer(0)]])\n{\n    if (spvDescriptorSet0.c[0].x > 0.5) discard_fragment();\n}\n'   # a fragment shader with a resource: its uniform discards
-    files = {'vertex': MESH_RUN_VS + '\nfragment void depth_only() {}\n' + keep, 'lean': MESH_HEAD + '\n' + lean,
-             '7e57000000000a00_7e57000000000b00_m3': dmsh_mesh.compose(MESH_RUN_VS, MESH_HEAD + '\n' + lean, reads)}
+    files = {'vertex': MESH_RUN_VS + '\nfragment void depth_only() {}\n' + keep, 'lean': lean_sb,
+             '7e57000000000a00_7e57000000000b00_m3': dmsh_mesh.compose(MESH_RUN_VS, lean_sb, reads)}
     for name, src in files.items():
         path = Path(out, name + '.metal'); path.write_text(src)
         subprocess.run(['xcrun', '-sdk', 'macosx', 'metal', '-c', '-w', '-fmodules-cache-path=' + out + '/modules', str(path), '-o', str(path.with_suffix('.air'))], check=True)

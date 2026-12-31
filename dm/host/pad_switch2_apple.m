@@ -71,18 +71,25 @@ static const char *s2_kind(uint16_t pid) { return pid == S2_PID_PRO ? "Pro Contr
 static s2_dev *s2_dev_of(s2_pad *p, uint16_t pid) { return pid == S2_PID_PRO ? &p->st.pro : pid == S2_PID_JOYCON_L ? &p->st.left : &p->st.right; }
 static int s2_pad_empty(const s2_pad *p) { return !p->st.pro.have && !p->st.left.have && !p->st.right.have; }
 static int s2_player(s2_pad *p) { return p && g_front.player ? g_front.player(p) : -1; }
+// The player lights' number (from 0): the npad the game has this Joy-Con on (follows game splits and SwapNpadAssignment; written every second)
+static int s2_shown(s2_pad *p, uint16_t pid) {
+    int pl = s2_player(p); uint32_t id = pl < 0 ? 0 : pid == S2_PID_PRO ? dm_player_npad(pl) : dm_joy_npad(pl, pid == S2_PID_JOYCON_R);
+    return id < 8 ? (int)id : 0;
+}
 static int s2_blocked(void) { return !g_active || (g_front.blocked && g_front.blocked()); }
 // Which Joy-Cons a pad holds, to the npad layer (dm_joy_attach): a Pro Controller 2 is 0
 static void s2_sync_sides(s2_pad *p) {
     int pl = g_joy ? s2_player(p) : -1; if (pl < 0) return;
-    dm_joy_attach(pl, p->st.pro.have ? 0 : (uint32_t)((p->st.left.have ? 1 : 0) | (p->st.right.have ? 2 : 0) | DM_JOY_2));
+    const s2_dev *half[2] = {&p->st.left, &p->st.right};
+    for (int s = 0; s < 2; s++) if (half[s]->have) dm_joy_colors(pl, s, half[s]->colored ? half[s]->rgb : NULL);
+    dm_joy_attach(pl, p->st.pro.have ? 0 : (uint32_t)((p->st.left.have ? 1 : 0) | (p->st.right.have ? 2 : 0) | DM_JOY_2 | (p->alone ? DM_JOY_ALONE : 0)));
 }
 static void s2_joy_release(int pl, int side) { if (g_joy && pl >= 0) { dm_joy_set(pl, side, 0, 0, 0); dm_motion_clear_joy(pl, side); } }
 static void s2_pad_unlink(s2_pad *p) { s2_pad **link = &g_pads; while (*link && *link != p) link = &(*link)->next; if (*link) *link = p->next; }
-static s2_pad *s2_pad_for(uint16_t pid) {   // a Joy-Con joins a pad that has the other one alone; anything else starts a pad
+static s2_pad *s2_pad_for(uint16_t pid) {   // a Joy-Con joins a pad that has the other one alone (not split off by SL + SR); anything else starts a pad
     if (pid != S2_PID_PRO)
         for (s2_pad *p = g_pads; p; p = p->next)
-            if (!p->st.pro.have && ((pid == S2_PID_JOYCON_L && p->st.right.have && !p->st.left.have) || (pid == S2_PID_JOYCON_R && p->st.left.have && !p->st.right.have))) return p;
+            if (!p->alone && !p->st.pro.have && ((pid == S2_PID_JOYCON_L && p->st.right.have && !p->st.left.have) || (pid == S2_PID_JOYCON_R && p->st.left.have && !p->st.right.have))) return p;
     s2_pad *p = calloc(1, sizeof *p); if (!p) return NULL;
     snprintf(p->name, sizeof p->name, "%s", pid == S2_PID_PRO ? "Pro Controller 2" : "Joy-Con 2");
     p->next = g_pads; g_pads = p;
@@ -95,7 +102,7 @@ static s2_pad *s2_pad_for(uint16_t pid) {   // a Joy-Con joins a pad that has th
     BOOL _pending; uint8_t _pendingCmd; NSUInteger _seq; void (^_cb)(NSData *);
     s2_cal _cal[2];
     dispatch_source_t _tick; uint64_t _reports; BOOL _handshaken; s2_rest _rest;
-    s2_clock _clk; uint64_t _lost; char _serial[15]; uint64_t _restSaved;   // sample times from the controller's clock; the serial its learned gyro offset is kept under
+    s2_clock _clk; uint64_t _lost; char _serial[15]; uint64_t _restSaved; int _colored; uint8_t _rgb[9];   // sample times from the controller's clock; the serial its learned gyro offset is kept under; its colours (s2_info_colors)
     CBCharacteristic *_vib; uint8_t _vseq; int _offLeft; s2_rumble_cursor _rcur;   // _rcur: where this controller is in its player's rumble log
     // The console's own command path (switch2_proto.h): its vibration + command channel and its side report. _viaVc: the first command got no answer on _wr before any reply
     // came back, so commands go to _vc from then on, and the side report gives its buttons, stick and motion (_sm: the last orientation of its compact motion)
@@ -189,7 +196,7 @@ static s2_pad *s2_pad_for(uint16_t pid) {   // a Joy-Con joins a pad that has th
     }];
 }
 - (void)setLEDs:(void (^)(void))done {
-    int p = s2_player(_pad); uint8_t pl[4] = {s2_led_pattern[p >= 0 && p < 8 ? p : 0], 0, 0, 0};
+    int p = s2_shown(_pad, _pid); uint8_t pl[4] = {s2_led_pattern[p], 0, 0, 0};
     [self send:S2_CMD_LEDS sub:S2_SUB_LEDS_SET payload:pl len:4 done:^(NSData *r) { (void)r; if (done) done(); }];
 }
 // After the front end's read(): it may have given the pad a player at its first button press (DM_PAD_PRESS_TO_JOIN), and the pad's Joy-Con styles and player lights follow
@@ -207,6 +214,11 @@ static s2_pad *s2_pad_for(uint16_t pid) {   // a Joy-Con joins a pad that has th
         if (!info || !s2_info_parse(info.bytes, info.length, &vid, &pid, serial) || vid != S2_VENDOR_ID) { [s fail:@"the controller did not answer the identity read"]; return; }
         if (pid != s->_pid) LOG("[sw2] advertised 0x%04x but identifies as 0x%04x", s->_pid, pid);
         s->_pid = pid; memcpy(s->_serial, serial, sizeof s->_serial);
+        if (pid != S2_PID_PRO) {
+            s->_colored = s2_info_colors(info.bytes, info.length, s->_rgb);
+            if (s->_colored) LOG("[sw2] %s: colours body #%02x%02x%02x, buttons #%02x%02x%02x, accent #%02x%02x%02x", s2_kind(pid), s->_rgb[0], s->_rgb[1], s->_rgb[2], s->_rgb[3], s->_rgb[4], s->_rgb[5], s->_rgb[6], s->_rgb[7], s->_rgb[8]);
+            else LOG("[sw2] %s: no colours in its memory, the usual ones are shown", s2_kind(pid));
+        }
         void (^calibrate0)(void) = ^{ S2Session *a = w; if (!a) return;
             if (a->_viaVc) {   // a controller that needed the console's channel keeps no stick calibration in its memory (its blocks read as filler, and its stick drifted with them)
                 s2_cal_default(&a->_cal[0]); s2_cal_default(&a->_cal[1]);
@@ -219,7 +231,8 @@ static s2_pad *s2_pad_for(uint16_t pid) {   // a Joy-Con joins a pad that has th
             }];
         };
         void (^calibrate)(void) = ^{ S2Session *a = w; if (!a) return; [a seedRest:calibrate0]; };
-        if (s->_use == S2_ADV_PAIR) [s bond:calibrate]; else calibrate();
+        void (^afterBond)(void) = ^{ S2Session *a = w; if (!a) return; [a clearShipment:calibrate]; };
+        if (s->_use == S2_ADV_PAIR) [s bond:afterBond]; else afterBond();
     }];
 }
 // The gyro offset before the controller has lain still for a second (s2_rest): the one learned for this controller in an earlier session, kept under its serial number,
@@ -277,6 +290,44 @@ static s2_pad *s2_pad_for(uint16_t pid) {   // a Joy-Con joins a pad that has th
         }); }];
     }); }];
 }
+// A factory-new controller that has never paired with a Switch 2 console ships with 00 00 00 00 at S2_ADDR_SHIPMENT and ignores button presses while asleep, even after
+// bonding (switch2_proto.h, s2_shipment_active). Send the console's BLE init commands (0x07/0x01, then 0x16/0x01 if still set) and re-read 0x1FD000 after each, never
+// issuing a raw flash erase. Skipped on _viaVc (third-party controllers with filler memory) and S2_ADV_TAKE (unbonded).
+- (void)clearShipment:(void (^)(void))done {
+    if (_viaVc || (_use != S2_ADV_PAIR && _use != S2_ADV_WAKE)) { done(); return; }
+    __weak S2Session *w = self;
+    [self readMemory:S2_SHIPMENT_CHECK at:S2_ADDR_SHIPMENT done:^(NSData *d) {
+        S2Session *s = w; if (!s) return;
+        if (!d || !s2_shipment_active(d.bytes, d.length)) { done(); return; }
+        LOG("[sw2] %s: factory shipping mode is set at 0x%06x: sending console BLE init", s2_kind(s->_pid), S2_ADDR_SHIPMENT);
+        [s send:S2_CMD_INIT_07 sub:S2_SUB_INIT payload:NULL len:0 done:^(NSData *r1) {
+            (void)r1; S2Session *t = w; if (!t) return;
+            [t readMemory:S2_SHIPMENT_CHECK at:S2_ADDR_SHIPMENT done:^(NSData *v1) {
+                S2Session *u = w; if (!u) return;
+                if (v1 && s2_shipment_cleared(v1.bytes, v1.length)) {
+                    LOG("[sw2] %s: cleared factory shipping mode (0x%06x via 0x07/0x01): button presses now wake it", s2_kind(u->_pid), S2_ADDR_SHIPMENT);
+                    done(); return;
+                }
+                [u send:S2_CMD_INIT_16 sub:S2_SUB_INIT payload:NULL len:0 done:^(NSData *r2) {
+                    (void)r2; S2Session *v = w; if (!v) return;
+                    [v readMemory:S2_SHIPMENT_CHECK at:S2_ADDR_SHIPMENT done:^(NSData *v2) {
+                        S2Session *z = w; if (!z) return;
+                        if (v2 && s2_shipment_cleared(v2.bytes, v2.length))
+                            LOG("[sw2] %s: cleared factory shipping mode (0x%06x via 0x16/0x01): button presses now wake it", s2_kind(z->_pid), S2_ADDR_SHIPMENT);
+                        else if (v2 && v2.length >= 4) {
+                            const uint8_t *b = v2.bytes;
+                            LOG("[sw2] %s: factory shipping mode at 0x%06x did not clear (%02x %02x %02x %02x): button presses may not wake it until paired with a Switch 2 console",
+                                s2_kind(z->_pid), S2_ADDR_SHIPMENT, b[0], b[1], b[2], b[3]);
+                        } else
+                            LOG("[sw2] %s: factory shipping mode at 0x%06x could not be re-read: button presses may not wake it until paired with a Switch 2 console",
+                                s2_kind(z->_pid), S2_ADDR_SHIPMENT);
+                        done();
+                    }];
+                }];
+            }];
+        }];
+    }];
+}
 // The features this controller reports: a Joy-Con 2's mouse sensor too once the game reads the sensors (dm_joy_mouse_wanted; the Pro Controller 2 has none), as the console
 // turns it on only for a game that uses it. Once on, it stays on while the controller is connected
 - (uint8_t)features {
@@ -312,7 +363,7 @@ static s2_pad *s2_pad_for(uint16_t pid) {   // a Joy-Con joins a pad that has th
     if (!p) { [self fail:@"out of memory"]; return; }
     BOOL fresh = s2_pad_empty(p);
     s2_dev *d = s2_dev_of(p, _pid); memset(d, 0, sizeof *d);
-    d->have = 1; d->pid = _pid; d->cal[0] = _cal[0]; d->cal[1] = _cal[1];
+    d->have = 1; d->pid = _pid; d->cal[0] = _cal[0]; d->cal[1] = _cal[1]; d->colored = _colored; memcpy(d->rgb, _rgb, sizeof d->rgb);
     _pad = p; _live = YES; _handshaken = YES;
     s2_rumble_timer();
     if (fresh) {
@@ -328,7 +379,7 @@ static s2_pad *s2_pad_for(uint16_t pid) {   // a Joy-Con joins a pad that has th
     if (_tick) dispatch_source_cancel(_tick);
     _tick = s2_every(1.0, 0.1, ^{
         S2Session *s = w; if (!s) return;
-        int pl = s2_player(s->_pad); uint8_t l[4] = {s2_led_pattern[pl >= 0 && pl < 8 ? pl : 0], 0, 0, 0}; uint8_t f[S2_VC_PREFIX + 12];
+        uint8_t l[4] = {s2_led_pattern[s2_shown(s->_pad, s->_pid)], 0, 0, 0}; uint8_t f[S2_VC_PREFIX + 12];
         CBCharacteristic *ch = s->_viaVc ? s->_vc : s->_wr;
         size_t n = [s frameCmd:f cap:sizeof f cmd:S2_CMD_LEDS sub:S2_SUB_LEDS_SET payload:l len:4];
         if (ch && n) [s->_peripheral writeValue:[NSData dataWithBytes:f length:n] forCharacteristic:ch type:CBCharacteristicWriteWithoutResponse];
@@ -397,7 +448,9 @@ static s2_pad *s2_pad_for(uint16_t pid) {   // a Joy-Con joins a pad that has th
     int right = _pid == S2_PID_JOYCON_R;
     if (!blocked) {   // the Joy-Con's own buttons, stick and sensor, in its own frame (upright: the pair's map)
         int32_t st[2]; s2_joy_stick(dev, right, st);
-        dm_joy_set(player, right, s2_joy_buttons(r.buttons, right), st[0], st[1]);
+        uint64_t jb = s2_joy_buttons(r.buttons, right);
+        jb = g_front.padmap ? pad_map_apply_back(g_front.padmap, jb) : (jb & ~(DM_BTN_GL | DM_BTN_GR));
+        dm_joy_set(player, right, jb, st[0], st[1]);
         if (g_motion) { float acc[3], rot[3]; s2_motion(r.raw, g_map_set ? g_map : s2_map_pair, _rest.have ? _rest.bias : NULL, g_gyro, acc, rot); dm_motion_set_joy(player, right, acc, rot, ts); }
         // The mouse sensor, once it is on and reporting: the movement since the last report, none while lifted (the counters drift with no surface under them)
         if (_mouseOn && s2_mouse_present(&r)) {
@@ -427,12 +480,13 @@ static s2_pad *s2_pad_for(uint16_t pid) {   // a Joy-Con joins a pad that has th
     s2_pad *old = _pad; int was = s2_player(old), side = _pid == S2_PID_JOYCON_R;
     s2_pad *p = calloc(1, sizeof *p); if (!p) return;
     snprintf(p->name, sizeof p->name, "%s", "Joy-Con 2");
+    p->alone = 1; old->alone = 1;
     s2_dev *d = s2_dev_of(old, _pid), *nd = s2_dev_of(p, _pid); *nd = *d; memset(d, 0, sizeof *d);
     s2_joy_release(was, side); s2_sync_sides(old); if (g_front.read) g_front.read(old);
     p->next = g_pads; g_pads = p; _pad = p;
     if (!g_front.attach || !g_front.attach(p)) {   // no free player: back into the pair
         LOG("[sw2] %s: no free player to play alone, it stays in the pair", s2_kind(_pid));
-        s2_pad_unlink(p); *d = *nd; _pad = old; free(p); s2_sync_sides(old); return;
+        s2_pad_unlink(p); *d = *nd; _pad = old; old->alone = 0; free(p); s2_sync_sides(old); return;
     }
     s2_sync_sides(p); _player = s2_player(p);
     if (g_front.read) g_front.read(p);
@@ -447,6 +501,7 @@ static s2_pad *s2_pad_for(uint16_t pid) {   // a Joy-Con joins a pad that has th
     s2_joy_release(was, side);
     if (was >= 0) { dm_motion_clear_hid(was); if (g_joy) dm_joy_attach(was, 0); }
     s2_pad_unlink(old); if (g_front.detach) g_front.detach(old); free(old);
+    into->alone = 0;
     _pad = into; s2_sync_sides(into); if (g_front.read) g_front.read(into);
     LOG("[sw2] %s and %s play as one pair now: player %d (L + R held)", s2_kind(stay->_pid), s2_kind(_pid), s2_player(into) + 1);
     [self setLEDs:nil];

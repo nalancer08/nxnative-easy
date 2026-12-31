@@ -13,6 +13,7 @@
 @implementation FakeLinkUpdate
 @end
 static CAMetalLayer *g_test_layer;
+int test_screen_hz, test_capable_hz, test_low_power;   // t_link_ticks_screen.c: screen refresh rate override (0 = unknown)
 void *front_metal_layer(void) { return (__bridge void *)g_test_layer; }
 module_t *module_of(const void *p) { (void)p; return NULL; }
 module_t *g_mod; int g_nmod;
@@ -61,12 +62,22 @@ static int waiting(int end) {   // the game's acquire blocks for a tick (end: fo
 }
 static int next_wakes(void) { pthread_mutex_lock(&g_link_mu); int r = g_link_waiter && g_link_tick_n + 1 >= g_link_waiter; pthread_mutex_unlock(&g_link_mu); return r; }   // the next callback wakes the acquire
 static void frame_start(int ticks, int delay_us) { g_ticks = ticks; g_delay_us = delay_us; dispatch_semaphore_signal(t_go); }
+static int before_wake(int delay_us) {
+    frame_start(2, delay_us);
+    if (waiting(0)) {
+        if (!next_wakes()) tick();   // at most one intervening tick for a two-tick acquire
+        if (next_wakes()) return 1;
+    }
+    // Once the acquire returns, only another frame_start can arm a waiter. More ticks cannot wake it.
+    fprintf(stderr, "FAIL: no waiter for the two-tick acquire (present delay %d us)\n", delay_us);
+    return 0;
+}
 static int frame_done(void) { return dispatch_semaphore_wait(t_done, dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC)) == 0; }
 static uint64_t queued(void) { pthread_mutex_lock(&g_pq_mu); uint64_t n = g_pq_in - g_pq_read; pthread_mutex_unlock(&g_pq_mu); return n; }
-static void hold_case(int mode, int screen_hz, int fps, int callbacks, const char *name) {
+static void hold_case_step(int mode, int screen_hz, int fps, double step, int callbacks, const char *name) {
     g_link_mode = mode;
-    g_link_hold_until = 0;
-    double step = 1. / screen_hz, target = CACurrentMediaTime() + 0.050;
+    g_link_hold_until = 0; g_link_hold_tick = 0;
+    double target = CACurrentMediaTime() + 0.050;
     const int rate = mtl_link_rate();
     g_link_vperiod = screen_hz == rate ? 0 : 1. / rate;
     g_link_vhalf = g_link_vperiod > 0 ? step / 2 : 0;
@@ -87,6 +98,9 @@ static void hold_case(int mode, int screen_hz, int fps, int callbacks, const cha
     }
     tick_at(target + callbacks * step);
     CHECK(name, waited && g_pq_read == second && queued() == 0 && g_link_dropped == 0);
+}
+static void hold_case(int mode, int screen_hz, int fps, int callbacks, const char *name) {
+    hold_case_step(mode, screen_hz, fps, 1. / screen_hz, callbacks, name);
 }
 // One frame of a 1-tick acquire: the game blocks, the callback wakes it, the game presents delay_us later. Returns 0 when the game never blocked
 static int frame1(int delay_us) { frame_start(1, delay_us); int w = waiting(0); tick(); return frame_done() && w; }
@@ -157,8 +171,7 @@ int main(void) { @autoreleasepool {
     g_gap = 0.030;
     #define NO_DRAIN() do { atomic_store(&g_link_drain_req, 0); g_link_drain.run = g_link_drain.erun = 0; } while (0)
     for (int i = 0; g_link_latch_misses < LINK_LATCH_GIVE_UP && i < 3 * LINK_LATCH_GIVE_UP; i++) {
-        NO_DRAIN(); frame_start(2, 22000); waiting(0);
-        while (!next_wakes()) tick();   // the tick in between takes the frame that stands
+        NO_DRAIN(); if (!before_wake(22000)) return 1;
         tick(); to += frame_done();     // the woken one: its present comes 22 ms after the wake, past the wait (14.4 ms), and stands
     }
     snprintf(name, sizeof name, "%d presents 22 ms after their wake: %llu timeouts (%u in a row), %llu dropped", to, (unsigned long long)(g_link_latch_out - out0), g_link_latch_misses, (unsigned long long)g_link_dropped);
@@ -166,8 +179,7 @@ int main(void) { @autoreleasepool {
     // Given up: woken callbacks with an empty queue do not wait, until the LINK_LATCH_PROBE-th one; a prompt present there is latched and ends the give-up
     int waited_early = 0, n = 0; latched0 = g_link_latched;
     while (g_link_latched == latched0 && n < LINK_LATCH_PROBE + 2) {
-        NO_DRAIN(); frame_start(2, 1000); waiting(0);
-        while (!next_wakes()) tick();
+        NO_DRAIN(); if (!before_wake(1000)) return 1;
         out0 = g_link_latch_out; tick(); n++; frame_done();
         waited_early += g_link_latch_out != out0;
     }
@@ -231,6 +243,9 @@ int main(void) { @autoreleasepool {
     hold_case(2, 120, 120, 1, "120 fps on a 120 Hz link can take a frame on the next tick");
     hold_case(2, 120, 75, 1, "75 fps on a 120 Hz link can take a frame on the next tick");
     hold_case(1, 60, 30, 2, "30 fps on a 60 Hz link takes the queued frame on the second tick");
+    hold_case_step(1, 60, 30, 0.015, 2, "30 fps on a 60 Hz link releases on tick 2 even when two ticks span 30 ms");
+    hold_case_step(2, 120, 30, 0.0075, 4, "30 fps on a 120 Hz link releases on tick 4 even when four ticks span 30 ms");
+    hold_case_step(1, 60, 30, 1. / 30, 1, "30 fps on a 60 Hz link still releases after a skipped callback (33.3 ms)");
     hold_case(3, 30, 30, 1, "30 fps on a 30 Hz link can take a frame on the next tick");
     // 9. mtl_gpu_done: frame 0 is distinct from an untouched zero-initialized slot, stays 0 while any CB is pending, and reports the latest GPUEndTime once all finish
     { uint64_t end = 123;
@@ -241,5 +256,63 @@ int main(void) { @autoreleasepool {
       CHECK("frame 0 with one CB left still reports running", mtl_gpu_done(0, &end) == 0);
       gpu_tag_done(0, 10.002, 10.009);
       CHECK("frame 0 reports done with the latest GPUEndTime", mtl_gpu_done(0, &end) == 1 && end == (uint64_t)(10.009 * 1e9)); }
+
+    // 10. 48 Hz display under a 60 Hz link: normal single-tick frames (~19.8 ms queue age) must not trigger false plain drains when the latch is off/backed off
+    { g_link_mode = 1; g_link_vperiod = 0; g_link_vhalf = 0; g_link_hold_until = 0;
+      test_screen_hz = 48; g_gap = 1. / 48;
+      g_link_drain = (nvn_link_drain){0}; g_link_drain.back = 2;   // latch re-entry needs 8 s; a buggy 1/60 tick would fire a false plain drain at 2 s
+      g_link_latch_health = (nvn_link_latch_health){0}; atomic_store(&g_link_drain_req, 0);
+      g_link_latch_misses = LINK_LATCH_GIVE_UP;   // latch in give-up so frames stand one normal 48 Hz tick in the queue
+      while (queued()) tick();
+      pthread_mutex_lock(&g_link_mu); g_link_started_tick = g_link_tick_n; pthread_mutex_unlock(&g_link_mu);
+      present_enqueue(&g_tex, 1. / 60, NULL, 0, 0, NULL);   // seed one normal single-tick frame
+      uint64_t drains0 = g_link_drain.drains, empty0 = g_link_empty;
+      const int frames48 = (int)(LINK_DRAIN_SECS * 48) + 20;   // > 2.4 s at 48 Hz
+      int ok48 = 1;
+      for (int i = 0; i < frames48; i++) ok48 &= frame1(500);
+      CHECK("48 Hz display under 60 Hz link: >2 s of normal single-tick frames trigger no false plain drain",
+            ok48 && g_link_drain.drains == drains0 && !atomic_load(&g_link_drain_req) && g_link_empty == empty0 && queued() == 1);
+      while (queued()) tick();
+      test_screen_hz = 0; g_gap = 1. / 60; }
+
+    // 11. 30 Hz display (e.g. AirPlay TV) with 60 fps presents under default DM_PRESENT_FIFO=1:
+    //     present_enqueue drops superseded untaken frames so 2-slot rings/swapchains never stall,
+    //     the callback shows the newest frame without latching or draining, and g_pq_done never jumps past an in-flight present
+    { g_link_mode = 1; g_link_vperiod = 0; g_link_vhalf = 0; g_link_hold_until = 0;
+      test_screen_hz = 30; g_gap = 1. / 30;
+      g_link_drain = (nvn_link_drain){0}; g_link_latch_health = (nvn_link_latch_health){0};
+      atomic_store(&g_link_drain_req, 0); g_link_latch_misses = 0;
+      while (queued()) tick();
+      pthread_mutex_lock(&g_pq_mu); while (g_pq_inflight) pthread_cond_wait(&g_pq_cv, &g_pq_mu); pthread_mutex_unlock(&g_pq_mu);
+      uint64_t drop0 = g_link_dropped, latch0 = g_link_latched, drain0 = g_link_drain.drains;
+      uint64_t tk1 = present_enqueue(&g_tex, 1. / 60, NULL, 0, 0, NULL);
+      uint64_t tk2 = present_enqueue(&g_tex, 1. / 60, NULL, 0, 0, NULL);
+      pthread_mutex_lock(&g_pq_mu);
+      uint64_t rd1 = g_pq_read, dn1 = g_pq_done, in1 = g_pq_in;
+      pthread_mutex_unlock(&g_pq_mu);
+      CHECK("30 Hz screen: second 60 fps enqueue immediately drops the untaken first frame and advances g_pq_done",
+            tk2 == tk1 + 1 && rd1 == tk1 && dn1 == tk1 && in1 == tk2 && g_link_dropped == drop0 + 1 && mtl_presented_time(tk1) == -1);
+      tick();
+      CHECK("30 Hz screen: callback takes the newest frame with no latch or drain",
+            queued() == 0 && g_link_latched == latch0 && g_link_drain.drains == drain0 && !atomic_load(&g_link_drain_req));
+      // In-flight guard: while an earlier present is still in flight, dropping untaken newer frames must not advance g_pq_done past it until it finishes
+      pthread_mutex_lock(&g_pq_mu);
+      while (g_pq_inflight) pthread_cond_wait(&g_pq_cv, &g_pq_mu);
+      uint64_t done_before = g_pq_done;
+      g_pq_inflight++;
+      pthread_mutex_unlock(&g_pq_mu);
+      uint64_t tk3 = present_enqueue(&g_tex, 1. / 60, NULL, 0, 0, NULL);
+      uint64_t tk4 = present_enqueue(&g_tex, 1. / 60, NULL, 0, 0, NULL);
+      pthread_mutex_lock(&g_pq_mu);
+      uint64_t rd_mid = g_pq_read, dn_mid = g_pq_done;
+      g_pq_inflight--;
+      pq_done_catchup_locked();
+      uint64_t dn_after = g_pq_done;
+      pthread_mutex_unlock(&g_pq_mu);
+      CHECK("30 Hz screen: dropping untaken frames holds g_pq_done behind an in-flight present, then catches up once it finishes",
+            tk4 == tk3 + 1 && rd_mid == tk3 && dn_mid == done_before && dn_after == tk3);
+      while (queued()) tick();
+      test_screen_hz = 0; g_gap = 1. / 60; }
+
     printf("t_link_latch_cb: %d checks, %d failed\n", checks, failed); return failed != 0;
 } }

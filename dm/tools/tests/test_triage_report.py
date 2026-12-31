@@ -64,7 +64,9 @@ class Server:
 def build(root):
     s = Server(root)
     s.git('init', '-q')
-    base = s.commit({'a.c': A_C, 'b.c': 'b\n', 'x.c': 'x\n', 'README.md': 'nxnative\n', 'dm/games/0100AE00096EA000/game.tsv': 'hyrule\n'}, 'Base', '2026-10-01T00:00:00Z')
+    base = s.commit({'a.c': A_C, 'b.c': 'b\n', 'x.c': 'x\n', 'README.md': 'nxnative\n',
+                     'dm/games/0100AE00096EA000/game.tsv': 'hyrule\n',
+                     'dm/games/010049900F546000/pso_manifest.tsv.gz': 'seeds\n'}, 'Base', '2026-10-01T00:00:00Z')
     for n, files in HEADS.items():
         s.git('checkout', '-q', '--detach', base)
         s.git('update-ref', 'refs/pull/%d/head' % n, s.commit(files, 'PR %d' % n, '2026-10-15T00:00:00Z'))
@@ -144,12 +146,16 @@ class Report(unittest.TestCase):
         self.assertEqual(self.git['prs'][29]['conflicts'], ['a.c'])
 
     def test_no_op_and_named(self):
+        def named(number):
+            # Git's %cI prints UTC as +00:00 or Z depending on the Git version.
+            return [(sha, date.replace('+00:00', 'Z'), where) for sha, date, where in self.git['prs'][number]['named']]
+
         self.assertEqual(self.numbers(self.t['no_op']), [756])
         self.assertEqual(self.numbers(self.t['named']), [167, 408])   # 756 is named too, but merges as a no-op
-        for number,sha,date,source in [(167,self.sha['landed'],'2026-10-29T00:00:00+00:00','body'),(756,self.sha['lint'],'2026-10-31T00:00:00+00:00','subject'),(408,self.sha['areas'],'2026-10-31T01:00:00+00:00','subject')]:
-            actual=[(commit,datetime.fromisoformat(t.replace('Z','+00:00')),why) for commit,t,why in self.git['prs'][number]['named']]
-            self.assertEqual(actual,[(sha,datetime.fromisoformat(date),source)])
-        self.assertEqual(self.git['prs'][29]['named'], [])   # "(#N)" in a body does not count
+        self.assertEqual(named(167), [(self.sha['landed'], '2026-10-29T00:00:00Z', 'body')])
+        self.assertEqual(named(756), [(self.sha['lint'], '2026-10-31T00:00:00Z', 'subject')])
+        self.assertEqual(named(408), [(self.sha['areas'], '2026-10-31T01:00:00Z', 'subject')])   # not 'violet', older than the PR
+        self.assertEqual(named(29), [])   # "(#N)" in a body does not count
 
     def test_conflicts_since(self):
         self.assertEqual(self.numbers(self.t['conflicts']), [29, 269, 415, 167])   # 167 is named by a commit on main and still conflicts

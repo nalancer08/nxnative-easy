@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / 'dm/games')); import profile_guess as pg
@@ -66,6 +67,24 @@ class RenderDragon(unittest.TestCase):
         stray = struct.pack('<I', len(good)) + good
         self.assertEqual([code for _, code in vk.bgfx_modules(stray + bad + bgfx(good))], [good])
 
+    def test_v6_and_v8_graphics_payloads_follow_their_uniform_tables(self):
+        uniform = b'\x04test' + struct.pack('<BBHH', 0, 1, 0, 1)
+        hashes_and_count = struct.pack('<IIH', 1, 2, 1)
+        vertex, fragment = spirv(1), spirv(2)
+        v6 = b'VSH\x06' + hashes_and_count + uniform + struct.pack('<I', len(vertex)) + vertex
+        v8 = b'FSH\x08' + hashes_and_count + uniform + b'\x01\x02' + struct.pack('<I', len(fragment)) + fragment
+        self.assertEqual([code for _, code in vk.bgfx_modules(v6 + v8)], [vertex, fragment])
+        self.assertEqual(list(vk.bgfx_modules(v8[:-4])), [])
+
+    def test_direct_vulkan_imports_see_embedded_shaders_before_capture(self):
+        imports = [('vkGetDeviceProcAddr', False, 0), ('vkGetInstanceProcAddr', False, 0)]
+        with (tempfile.TemporaryDirectory() as d,
+              mock.patch.object(pg, 'nso', return_value=(bgfx(spirv(1)), '', [0, 0, 0], 0)),
+              mock.patch.object(pg.nso_syms, 'dynsyms', return_value=imports)):
+            sources = pg.build_sources(d, d, ['main'])
+        self.assertEqual(sources['graphics'][0], 'vulkan')
+        self.assertFalse(sources['vk_capture'][0])
+
     def test_material_sources_and_deduplication(self):
         with tempfile.TemporaryDirectory() as d:
             directory = Path(d)
@@ -115,6 +134,20 @@ class RenderDragon(unittest.TestCase):
             self.assertNotIn(f'vk_{key}_u', src)
             vk.one((key, '/ordinary.vert', data), d)
             self.assertIn('int a_indices [[attribute(1)]]', Path(row[3][0]).read_text())
+
+    def test_texcoord4_unsigned_fetch_is_repaired(self):
+        with tempfile.TemporaryDirectory() as d:
+            original = Path(d) / 'shader.spv'
+            asm = bone_shader().replace('OpName %bone "a_indices"', 'OpName %bone "a_texcoord4"')
+            subprocess.run(['spirv-as', '--target-env', 'vulkan1.0', '-o', str(original), '-'], input=asm, text=True, check=True)
+            data = original.read_bytes(); key = hashlib.sha256(data).hexdigest()[:16]
+            row = vk.one((key, '/RenderChunkPrepass.material.bin@0x40', data), d)
+            self.assertEqual(row[:3], (key, 'vert', []))
+            src = Path(row[3][0]).read_text()
+            self.assertIn('uint a_texcoord4 [[attribute(1)]]', src)
+            self.assertIn('int other [[attribute(2)]]', src)
+            vk.one((key, '/ordinary.vert', data), d)
+            self.assertIn('int a_texcoord4 [[attribute(1)]]', Path(row[3][0]).read_text())
 
     def test_changed_input_pointer_contract_is_rejected(self):
         with tempfile.TemporaryDirectory() as d:

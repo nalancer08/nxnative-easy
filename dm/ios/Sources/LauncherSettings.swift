@@ -63,11 +63,15 @@ final class LauncherModel: ObservableObject {
     let fromLaunch: Set<String>   // of those, the ones the launch environment set (a front end's launch overrides, Xcode; DM_ENV_LAUNCH_KEYS from launcher.c or main.m)
     let ignoreSaved: Bool   // DM_SAVED_CHOICES=0: start from the defaults, and leave the saved choices as they are
     @Published var values: [String: String] = [:]
-    @Published private(set) var menuPositionChanged = false
+    @Published private(set) var padPrefsChanged = false
+    #if os(macOS)
+    let micDeviceFixed: Bool
+    @Published var micDevice: String = "default"
+    #endif
 
-    private static let menuPositionKey = "DmMenuPosition"
+    private static let padPrefKeys = ["DmMenuPosition", "DmPadSwapFace", "DmPadShow", "DmPadScale", "DmPadOpacity"]
     private let defaults: UserDefaults
-    private var clearMenuPositionOnApply = false
+    private var clearPadPrefsOnApply = false
 
     init(_ settings: [Setting], defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -76,7 +80,18 @@ final class LauncherModel: ObservableObject {
         fromLaunch = Set((env["DM_ENV_LAUNCH_KEYS"] ?? "").split(separator: " ").map(String.init))
         fixed = fromLaunch.union((env["DM_ENV_FILE_KEYS"] ?? "").split(separator: " ").map(String.init))
         ignoreSaved = env["DM_SAVED_CHOICES"] == "0"
-        menuPositionChanged = !ignoreSaved && settings.contains { $0.env == "DM_MENU_BUTTON" } && defaults.object(forKey: Self.menuPositionKey) != nil
+        padPrefsChanged = !ignoreSaved && settings.contains { $0.env == "DM_MENU_BUTTON" } && Self.padPrefKeys.contains { defaults.object(forKey: $0) != nil }
+        #if os(macOS)
+        let fixedMic = fixed.contains("DM_MIC_DEVICE") || env["DM_MIC_DEVICE"] != nil
+        micDeviceFixed = fixedMic
+        if fixedMic, let v = env["DM_MIC_DEVICE"] {
+            micDevice = v
+        } else if !ignoreSaved, let saved = defaults.object(forKey: "launcher.DM_MIC_DEVICE") as? String, !saved.isEmpty {
+            micDevice = saved
+        } else {
+            micDevice = "default"
+        }
+        #endif
         if ignoreSaved { fputs("launcher: saved choices ignored (DM_SAVED_CHOICES=0)\n", stderr) }
         for s in settings {
             if fixed.contains(s.env), let v = env[s.env] {
@@ -159,15 +174,25 @@ final class LauncherModel: ObservableObject {
     func rangeDisplay(_ s: Setting) -> RangeDisplay {
         Self.rangeDisplay(s, raw: values[s.env] ?? s.def, handheld: handheld)
     }
+    private var micDeviceChanged: Bool {
+        #if os(macOS)
+        return settings.contains { $0.env == "DM_MIC" } && !micDeviceFixed && micDevice != "default"
+        #else
+        return false
+        #endif
+    }
     var changed: Bool {
-        settings.contains { !fixed.contains($0.env) && !$0.isDefault(values[$0.env] ?? $0.def) } || menuPositionChanged
+        settings.contains { !fixed.contains($0.env) && !$0.isDefault(values[$0.env] ?? $0.def) } || padPrefsChanged || micDeviceChanged
     }
 
     // Reset every launcher choice to the game's defaults on the screen; values fixed by an env file or at launch stay. The saved choices are forgotten when Play applies
     // the defaults (apply() keeps no default), so Quit after Reset keeps them, and a choice a launch override hides is kept
     func reset() {
         for s in settings where !fixed.contains(s.env) { values[s.env] = s.def }
-        if menuPositionChanged { menuPositionChanged = false; clearMenuPositionOnApply = true }
+        #if os(macOS)
+        if settings.contains(where: { $0.env == "DM_MIC" }) && !micDeviceFixed { micDevice = "default" }
+        #endif
+        if padPrefsChanged { padPrefsChanged = false; clearPadPrefsOnApply = true }
         fputs("launcher: settings reset to the game's defaults\n", stderr)
     }
 
@@ -176,9 +201,9 @@ final class LauncherModel: ObservableObject {
     // With persist=false (no window: DM_LAUNCHER=0, --no-launcher, or "Show this window at launch" off), the same resolved values (saved choices, else launcher.json defaults) go into the
     // environment without writing UserDefaults.
     func apply(persist: Bool = true) {
-        if persist && !ignoreSaved && clearMenuPositionOnApply {
-            defaults.removeObject(forKey: Self.menuPositionKey)
-            clearMenuPositionOnApply = false
+        if persist && !ignoreSaved && clearPadPrefsOnApply {
+            for key in Self.padPrefKeys { defaults.removeObject(forKey: key) }
+            clearPadPrefsOnApply = false
         }
         for s in settings {
             let v = values[s.env] ?? s.def
@@ -188,6 +213,25 @@ final class LauncherModel: ObservableObject {
             let tag = s.isDefault(v) ? "" : (persist ? " (changed)" : " (saved choice)")
             fputs("launcher: \(s.env)=\(v)\(tag)\n", stderr)
         }
+        #if os(macOS)
+        if settings.contains(where: { $0.env == "DM_MIC" }) {
+            if micDeviceFixed {
+                if let v = ProcessInfo.processInfo.environment["DM_MIC_DEVICE"] {
+                    fputs("launcher: DM_MIC_DEVICE kept at \(v) (\(fromLaunch.contains("DM_MIC_DEVICE") ? "launch environment" : "env file"))\n", stderr)
+                }
+            } else {
+                if persist && !ignoreSaved {
+                    if micDevice == "default" { defaults.removeObject(forKey: "launcher.DM_MIC_DEVICE") }
+                    else { defaults.set(micDevice, forKey: "launcher.DM_MIC_DEVICE") }
+                }
+                if values["DM_MIC"] == "1" {
+                    setenv("DM_MIC_DEVICE", micDevice, 1)
+                    let tag = micDevice == "default" ? "" : (persist ? " (changed)" : " (saved choice)")
+                    fputs("launcher: DM_MIC_DEVICE=\(micDevice)\(tag)\n", stderr)
+                }
+            }
+        }
+        #endif
     }
     private func store(_ s: Setting, _ v: String) {
         if !ignoreSaved { if s.isDefault(v) { defaults.removeObject(forKey: "launcher." + s.env) } else { defaults.set(v, forKey: "launcher." + s.env) } }

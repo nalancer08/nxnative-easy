@@ -51,8 +51,12 @@ public struct BuildJobConfig: Codable, Sendable, Equatable {
     public var bundleID: String = ""
     public var packageVersion: String = ""
     public var titleID: String = ""
+    /// Optional `--program` index for multi-program packages (nil = script default; explicit 0 is preserved).
+    public var program: Int? = nil
     public var language: String = ""
     public var exefsPatchesDir: String = ""
+    /// `--romfs-overlay`: RomFS mod folders, `:`-separated in priority order (the first wins).
+    public var romfsOverlayDir: String = ""
 
     // iOS options
     public var romfsMode: RomFSMode = .bundle
@@ -88,6 +92,16 @@ public struct BuildJobConfig: Codable, Sendable, Equatable {
             config.buildRoot = builds
         }
         return config
+    }
+
+    /// Adds RomFS mod folders after those already listed (so with a lower priority), leaving out the ones listed before.
+    public mutating func addRomFSOverlays(_ paths: [String]) {
+        var folders = romfsOverlayDir.trimmingCharacters(in: .whitespacesAndNewlines)
+            .split(separator: ":").map(String.init)
+        for path in paths where !path.isEmpty && !folders.contains(path) {
+            folders.append(path)
+        }
+        romfsOverlayDir = folders.joined(separator: ":")
     }
 
     /// Decodes a saved config, taking the defaults for keys it lacks (a config saved before a field was added).
@@ -151,14 +165,17 @@ public struct BuildJobConfig: Codable, Sendable, Equatable {
         let keys = keysPath.trimmingCharacters(in: .whitespacesAndNewlines)
         if likelyRequiresKeys && keys.isEmpty {
             errors.append("Switch 1 NSP/XCI inputs require a prod.keys file.")
-        } else if !keys.isEmpty && !FileManager.default.isReadableFile(atPath: keys) {
-            errors.append("prod.keys file is not readable: \(keys)")
+        } else if !keys.isEmpty {
+            var isDir: ObjCBool = false
+            if !FileManager.default.fileExists(atPath: keys, isDirectory: &isDir) || isDir.boolValue || !FileManager.default.isReadableFile(atPath: keys) {
+                errors.append("prod.keys file is not readable: \(keys)")
+            }
         }
         return errors
     }
 
     /// Builds the argument vector passed to `python3` (starting with the script path).
-    public func buildArguments(scriptPath: String) -> [String] {
+    public func buildArguments(scriptPath: String, expectedTitleID: String? = nil) -> [String] {
         var args: [String] = [scriptPath]
 
         let input = inputPath.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -184,8 +201,15 @@ public struct BuildJobConfig: Codable, Sendable, Equatable {
         appendOption(&args, "--bundle-id", bundleID)
         appendOption(&args, "--package", packageVersion)
         appendOption(&args, "--title-id", titleID)
+        if let program, program >= 0 {
+            args.append(contentsOf: ["--program", String(program)])
+        }
+        if let expectedTitleID {
+            appendOption(&args, "--expect-title-id", expectedTitleID)
+        }
         appendOption(&args, "--language", language)
         appendOption(&args, "--exefs-patches", exefsPatchesDir)
+        appendOption(&args, "--romfs-overlay", romfsOverlayDir)
 
         if platform == .ios {
             if romfsMode == .separate {

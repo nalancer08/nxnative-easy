@@ -166,7 +166,7 @@ struct LauncherView: View {
         VStack(spacing: 12) {
             Box {
                 ForEach(m.settings.filter { $0.basic && m.visible($0) }) { SettingLine($0, m).equatable() }
-                if m.values["DM_MIC"] == "1" { MicrophoneDeviceRow() }
+                if m.values["DM_MIC"] == "1" { MicrophoneDeviceRow(m: m) }
                 AccountUserRow(checking: checking)
                 CloudSavePanel(model: cloud)
                 Text(cloud.text("iCloud sync covers User 1. Other local users keep separate saves on this Mac.", "iCloud sincroniza al Usuario 1. Los demás usuarios conservan sus partidas por separado en este Mac.")).font(.footnote).foregroundStyle(.secondary)
@@ -209,15 +209,19 @@ private struct WindowDrag: NSViewRepresentable {
     func updateNSView(_ strip: Strip, context: Context) {}
 }
 
-/// The microphone's input device, a row of the basic box while Microphone is on. Kept in this app's preferences as launcher.DM_MIC_DEVICE (a Core Audio UID, or
-/// "default" for the system's input), which launcher.c puts into DM_MIC_DEVICE; a DM_MIC_DEVICE set at launch or by an env file wins, and is shown here
+/// The microphone's input device, a row of the basic box while Microphone is on. Held in LauncherModel so DM_SAVED_CHOICES=0 and Quit leave launcher.DM_MIC_DEVICE
+/// intact while Play exports DM_MIC_DEVICE for the run; a DM_MIC_DEVICE set at launch or by an env file wins, and is shown here.
 private struct MicrophoneDeviceRow: View {
-    @AppStorage("launcher.DM_MIC_DEVICE") private var savedDevice = "default"
+    @ObservedObject var m: LauncherModel
     @State private var devices = MicrophoneInputDevices.list()
-    private let fixed = getenv("DM_MIC_DEVICE").map { String(cString: $0) }
+
+    private var locked: Bool { m.micDeviceFixed }
+    private var fixedBy: String? {
+        locked ? (m.fromLaunch.contains("DM_MIC_DEVICE") ? "Set at launch" : "Set by an env file") : nil
+    }
 
     private var options: [[String]] {
-        let value = fixed ?? savedDevice
+        let value = m.micDevice
         return [["default", "System Default"]]
             + (value != "default" && !devices.contains { $0.uid == value } ? [[value, "Selected device unavailable"]] : [])
             + devices.map { [$0.uid, $0.name] }
@@ -226,12 +230,12 @@ private struct MicrophoneDeviceRow: View {
     var body: some View {
         HStack(spacing: 12) {
             RowLabel(icon: "waveform.badge.mic") {
-                Text("Microphone input").opacity(fixed == nil ? 1 : 0.5)
-                if fixed != nil { Text("Set at launch or by an env file").font(.footnote).foregroundStyle(.secondary) }
+                Text("Microphone input").opacity(locked ? 0.5 : 1)
+                if let fixedBy { Text(fixedBy).font(.footnote).foregroundStyle(.secondary) }
             }
             Spacer(minLength: 8)
-            MenuChoice(title: "Microphone input", options: options, value: fixed ?? savedDevice, set: { savedDevice = $0 })
-                .disabled(fixed != nil)
+            MenuChoice(title: "Microphone input", options: options, value: m.micDevice, set: { m.micDevice = $0 })
+                .disabled(locked)
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             devices = MicrophoneInputDevices.list()
@@ -309,9 +313,6 @@ private enum MicrophoneInputDevices {
         return value as String
     }
 }
-
-
-
 
 private final class Launcher: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let model: LauncherModel
@@ -544,6 +545,7 @@ public func dmMacRecordLaunchKeys() {
     let settings = launcherSettings() ?? []
     var keys = settings.map(\.env).filter { getenv($0) != nil }
     if getenv("DM_LAN_PEERS") != nil && !keys.contains("DM_LAN_PEERS") { keys.append("DM_LAN_PEERS") }
+    if getenv("DM_MIC_DEVICE") != nil && !keys.contains("DM_MIC_DEVICE") { keys.append("DM_MIC_DEVICE") }
     if getenv("DM_USER") != nil && !keys.contains("DM_USER") { keys.append("DM_USER") }
     if getenv("DM_KEYMAP") != nil && !keys.contains("DM_KEYMAP") { keys.append("DM_KEYMAP") }
     if getenv("DM_PAD_MAP") != nil && !keys.contains("DM_PAD_MAP") { keys.append("DM_PAD_MAP") }
@@ -576,4 +578,28 @@ public func dmMacRecordLaunchKeys() {
     guard launcher.play else { fputs("launcher: quit without starting the game\n", stderr); return 0 }
     model.apply(persist: true)
     return 1
+}
+
+/// The Mac launcher's `--update-prewarm` (launcher.c; docs/frontends.md): PrewarmManifestUpdate.update without the window, for a front end.
+/// One JSON line on stdout, {"result": "updated" | "up_to_date" | "not_found" | "failed" | "unavailable", "pipelines": N, "message": "..."}; exit 0 when the
+/// list is settled (updated, up to date, or none online), 1 when the update failed, 2 when the app has no prewarm list to update (PrewarmManifestUpdate.available).
+/// The update calls back on the main queue, so the main run loop turns until it has.
+@_cdecl("dm_prewarm_manifest_update_cli")
+public func dmPrewarmManifestUpdateCLI() -> Int32 {
+    func emit(_ fields: [String: Any]) {
+        if let data = try? JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys]), let line = String(data: data, encoding: .utf8) {
+            print(line)
+        }
+        fflush(stdout)
+    }
+    guard PrewarmManifestUpdate.available else { emit(["result": "unavailable"]); return 2 }
+    var outcome: PrewarmManifestUpdate.Result?
+    PrewarmManifestUpdate.update { outcome = $0 }
+    while outcome == nil { _ = RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.1)) }
+    switch outcome! {
+    case .updated(let n): emit(["result": "updated", "pipelines": n]); return 0
+    case .upToDate(let n): emit(["result": "up_to_date", "pipelines": n]); return 0
+    case .notFound: emit(["result": "not_found"]); return 0
+    case .failed(let message): emit(["result": "failed", "message": message]); return 1
+    }
 }

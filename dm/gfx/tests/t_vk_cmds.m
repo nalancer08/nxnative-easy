@@ -18,6 +18,19 @@ static int checks, fails;
 static VkDevice dev; static VkQueue queue; static VkCommandPool pool; static VkDeviceMemory mem; static VkDeviceSize mem_top;
 static id<MTLLibrary> lib;
 
+@interface VkFakeCmdBuf : NSObject
+@property (nonatomic) MTLCommandBufferStatus status;
+@property (nonatomic, strong) NSError *error;
+@property (nonatomic) uint64_t encodedVal;
+@property (nonatomic, copy) MTLCommandBufferHandler handler;
+@end
+@implementation VkFakeCmdBuf
+- (void)encodeSignalEvent:(id<MTLEvent>)event value:(uint64_t)value { (void)event; self.encodedVal = value; }
+- (void)addCompletedHandler:(MTLCommandBufferHandler)block { self.handler = block; }
+- (void)commit { if (self.handler) self.handler((id<MTLCommandBuffer>)self); }
+- (CFTimeInterval)GPUEndTime { return 0; }
+@end
+
 static VkBuffer new_buf(VkDeviceSize size, int fill) {   // host-visible memory, its bytes set to `fill`
     VkBufferCreateInfo ci = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = size,
                              .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT};
@@ -751,11 +764,9 @@ int main(void) {
         };
         h_vkCmdCopyImageToBuffer(cb, ds_dst, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, aspects, 2, regions); run(cb);
         const uint8_t *aspects_bytes = bytes(aspects);
-        // The Vulkan D24 depth aspect copies packed 24-bit UNORM words,
-        // even though Metal stores the backing texture as Depth32Float.
         const uint32_t *depth_values = (const uint32_t *)aspects_bytes;
         ok = 1;
-        for (int i = 0; i < 4; i++) ok &= fabsf((float)(depth_values[i] & 0xffffffu) / 16777215.0f - 0.25f) < 1e-6f && aspects_bytes[16 + i] == 7;
+        for (int i = 0; i < 4; i++) ok &= depth_values[i] == 0x00400000u && aspects_bytes[16 + i] == 7;
         CHECK(ok, "a scaled depth-only blit writes depth and preserves the destination stencil");
 
         // ---- Indirect draws ----
@@ -940,8 +951,341 @@ int main(void) {
               (unsigned long long)rpt[0], (unsigned long long)rpt[1]);
         download(target, 4, 4, px);
         CHECK(all_near(px, 16, 255, 128, 0, 255), "render pass with inner timestamps still draws expected colour (first texel %u,%u,%u,%u)", px[0], px[1], px[2], px[3]);
+
+        // ---- Host-side fast path for empty submits and idle buffer-only transfers ----
+        // 1. Empty submits (n == 0 and barrier-only command buffer) need no Metal command buffer.
+        h_vkQueueWaitIdle(queue);
+        VkFenceCreateInfo fci = {.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+        VkFence ef = NULL; h_vkCreateFence(dev, &fci, NULL, &ef);
+        uint64_t ev0 = g_ev_val, sub0 = g_n_submit, copy0 = g_n_copy;
+        CHECK(h_vkQueueSubmit(queue, 0, NULL, ef) == VK_SUCCESS, "zero-info submit succeeds");
+        CHECK(g_ev_val == ev0 && g_n_submit == sub0 + 1, "zero-info submit skips Metal command buffer and counts as a submit");
+        CHECK(h_vkGetFenceStatus(dev, ef) == VK_SUCCESS && h_vkWaitForFences(dev, 1, &ef, VK_TRUE, 0) == VK_SUCCESS,
+              "zero-info submit signals its fence immediately when queue is idle");
+
+        h_vkResetFences(dev, 1, &ef);
+        cb = new_cb(VK_COMMAND_BUFFER_LEVEL_PRIMARY);
+        VkMemoryBarrier mb = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT, .dstAccessMask = VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT};
+        h_vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_VERTEX_INPUT_BIT, 0, 1, &mb, 0, NULL, 0, NULL);
+        VkMemoryBarrier2 mb2 = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, .srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT, .dstStageMask = VK_PIPELINE_STAGE_2_VERTEX_INPUT_BIT};
+        VkDependencyInfo dep2 = {.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &mb2};
+        h_vkCmdPipelineBarrier2(cb, &dep2);
+        h_vkEndCommandBuffer(cb);
+        VkSubmitInfo esi = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &cb};
+        CHECK(h_vkQueueSubmit(queue, 1, &esi, ef) == VK_SUCCESS, "barrier-only submit succeeds");
+        CHECK(g_ev_val == ev0 && g_n_submit == sub0 + 2 && h_vkGetFenceStatus(dev, ef) == VK_SUCCESS,
+              "barrier-only submit skips Metal command buffer and signals its fence immediately when idle");
+
+        // 2. Idle buffer-only transfers (copy, overlapping copy, fill, update, secondary) run on the host and are visible to the next GPU draw.
+        VkBuffer hsrc = new_buf(64, 0), hdst = new_buf(64, 0xCC);
+        for (int i = 0; i < 64; i++) bytes(hsrc)[i] = (uint8_t)(0x40 + i);
+        VkCommandBuffer hsec = new_cb(VK_COMMAND_BUFFER_LEVEL_SECONDARY);
+        uint8_t up_bytes[8] = {0x91, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98};
+        h_vkCmdUpdateBuffer(hsec, hdst, 48, sizeof up_bytes, up_bytes);
+        h_vkEndCommandBuffer(hsec);
+
+        h_vkResetFences(dev, 1, &ef);
+        cb = new_cb(VK_COMMAND_BUFFER_LEVEL_PRIMARY);
+        VkBufferCopy regs[3] = {{0, 0, 16}, {16, 16, 0}, {32, 16, 16}};
+        h_vkCmdCopyBuffer(cb, hsrc, hdst, 3, regs);
+        VkBufferCopy overlap = {4, 8, 12};   // overlapping self-copy tests memmove semantics
+        h_vkCmdCopyBuffer(cb, hdst, hdst, 1, &overlap);
+        h_vkCmdFillBuffer(cb, hdst, 32, 16, 0x11223344u);
+        h_vkCmdExecuteCommands(cb, 1, &hsec);
+        h_vkEndCommandBuffer(cb);
+        VkSubmitInfo hsi = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &cb};
+        ev0 = g_ev_val; copy0 = g_n_copy;
+        CHECK(h_vkQueueSubmit(queue, 1, &hsi, ef) == VK_SUCCESS, "idle buffer-only submit succeeds");
+        CHECK(g_ev_val == ev0 && g_n_copy == copy0 + 6 && h_vkGetFenceStatus(dev, ef) == VK_SUCCESS,
+              "idle buffer-only submit runs without a Metal command buffer and counts every copy (ev %llu==%llu, copies +%llu)",
+              (unsigned long long)g_ev_val, (unsigned long long)ev0, (unsigned long long)(g_n_copy - copy0));
+        uint8_t *hb = bytes(hdst);
+        int hok = 1;
+        for (int i = 0; i < 8; i++) hok &= hb[i] == (uint8_t)(0x40 + i);
+        for (int i = 0; i < 12; i++) hok &= hb[8 + i] == (uint8_t)(0x44 + i);
+        for (int i = 20; i < 32; i++) hok &= hb[i] == (uint8_t)(0x40 + 32 + (i - 16));
+        for (int i = 32; i < 48; i++) hok &= hb[i] == (uint8_t[]){0x44, 0x33, 0x22, 0x11}[i & 3];
+        for (int i = 0; i < 8; i++) hok &= hb[48 + i] == up_bytes[i];
+        for (int i = 56; i < 64; i++) hok &= hb[i] == 0xCC;
+        CHECK(hok, "idle host-side copy, overlapping self-copy, fill and secondary update land exact bytes");
+
+        // GPU visibility: stage indirect draw args through host-side vkCmdCopyBuffer, then draw on the GPU.
+        VkBuffer arg_src = new_buf(16, 0), arg_dst = new_buf(16, 0);
+        VkDrawIndirectCommand idraw = {.vertexCount = 3, .instanceCount = 1, .firstVertex = 0, .firstInstance = 0};
+        memcpy(bytes(arg_src), &idraw, sizeof idraw);
+        cb = new_cb(VK_COMMAND_BUFFER_LEVEL_PRIMARY);
+        VkBufferCopy arg_cp = {0, 0, sizeof idraw};
+        h_vkCmdCopyBuffer(cb, arg_src, arg_dst, 1, &arg_cp);
+        h_vkEndCommandBuffer(cb);
+        VkSubmitInfo asi = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &cb};
+        ev0 = g_ev_val;
+        h_vkQueueSubmit(queue, 1, &asi, VK_NULL_HANDLE);
+        CHECK(g_ev_val == ev0, "indirect-arg staging copy took the host fast path");
+        cb = new_cb(VK_COMMAND_BUFFER_LEVEL_PRIMARY);
+        begin_pass(cb, crp, cfb, 4, 4, VK_SUBPASS_CONTENTS_INLINE);
+        h_vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, good);
+        h_vkCmdDrawIndirect(cb, arg_dst, 0, 1, sizeof idraw);
+        h_vkCmdEndRenderPass(cb);
+        run(cb);
+        download(target, 4, 4, px);
+        CHECK(all_near(px, 16, 255, 128, 0, 255), "GPU indirect draw observes bytes written by the preceding host-side copy");
+
+        // 3. Size-cap fallback: copies above HOST_TRANSFER_LIMIT still execute on the GPU.
+        h_vkQueueWaitIdle(queue);
+        VkDeviceSize over_sz = (VkDeviceSize)HOST_TRANSFER_LIMIT + 256;
+        memset(mem_buf(big_ma).contents, 0x5B, over_sz);
+        memset(mem_buf(big_mb).contents, 0x00, over_sz);
+        cb = new_cb(VK_COMMAND_BUFFER_LEVEL_PRIMARY);
+        VkBufferCopy over_cp = {0, 0, over_sz};
+        h_vkCmdCopyBuffer(cb, big_a, big_b, 1, &over_cp);
+        h_vkEndCommandBuffer(cb);
+        VkSubmitInfo osi = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &cb};
+        ev0 = g_ev_val;
+        h_vkQueueSubmit(queue, 1, &osi, VK_NULL_HANDLE);
+        CHECK(g_ev_val == ev0 + 1, "copy above HOST_TRANSFER_LIMIT falls back to Metal GPU blit");
+        h_vkQueueWaitIdle(queue);
+        const uint8_t *mb_ptr = (const uint8_t *)mem_buf(big_mb).contents;
+        CHECK(mb_ptr[0] == 0x5B && mb_ptr[over_sz - 1] == 0x5B, "GPU fallback copy above HOST_TRANSFER_LIMIT copied full range");
+
+        // 4. Busy-queue RAW hazard and empty-submit fence ordering: when GPU work is in flight, small buffer copies
+        // stay on Metal in submission order and an empty submit's fence waits for prior GPU work.
+        VkBuffer out_small = new_buf(16, 0x11);
+        memset(mem_buf(big_mb).contents, 0x22, 64);
+        cb = new_cb(VK_COMMAND_BUFFER_LEVEL_PRIMARY);
+        for (int rep = 0; rep < 6; rep++) {
+            h_vkCmdFillBuffer(cb, big_a, 0, big_sz, rep == 5 ? 0xCAFEBABEu : 0x10203040u + (uint32_t)rep);
+            h_vkCmdCopyBuffer(cb, big_a, big_b, 1, &full_big);
+        }
+        h_vkEndCommandBuffer(cb);
+        VkSubmitInfo bsi = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &cb};
+        h_vkQueueSubmit(queue, 1, &bsi, VK_NULL_HANDLE);
+        int was_busy = atomic_load(&g_done) < g_ev_val;
+        VkCommandBuffer rcb = new_cb(VK_COMMAND_BUFFER_LEVEL_PRIMARY);
+        VkBufferCopy tail_cp = {big_sz - 16, 0, 16};
+        h_vkCmdCopyBuffer(rcb, big_b, out_small, 1, &tail_cp);
+        h_vkEndCommandBuffer(rcb);
+        VkSubmitInfo rsi = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &rcb};
+        ev0 = g_ev_val;
+        h_vkQueueSubmit(queue, 1, &rsi, VK_NULL_HANDLE);
+        if (was_busy) CHECK(g_ev_val == ev0 + 1, "small buffer copy while GPU is in flight falls back to Metal to preserve RAW ordering");
+        h_vkResetFences(dev, 1, &ef);
+        uint64_t ev_before_empty = g_ev_val;
+        CHECK(h_vkQueueSubmit(queue, 0, NULL, ef) == VK_SUCCESS, "empty submit with fence while GPU is busy succeeds");
+        CHECK(g_ev_val == ev_before_empty, "empty submit while GPU is busy still emits no Metal command buffer");
+        CHECK(h_vkWaitForFences(dev, 1, &ef, VK_TRUE, 5000000000ull) == VK_SUCCESS, "empty submit fence completes once prior GPU work finishes");
+        const uint32_t *out_w = (const uint32_t *)bytes(out_small);
+        CHECK(out_w[0] == 0xCAFEBABEu && out_w[3] == 0xCAFEBABEu,
+              "in-flight GPU write followed by small buffer copy preserves exact submission order (got %#x)", out_w[0]);
+
+        h_vkDestroyFence(dev, ef, NULL);
         h_vkDestroyBuffer(dev, big_a, NULL); h_vkDestroyBuffer(dev, big_b, NULL);
         h_vkFreeMemory(dev, big_ma, NULL); h_vkFreeMemory(dev, big_mb, NULL);
+    }
+    // ---- Vulkan 1.3: dynamic rendering, synchronization2, copy_commands2, combined D24S8 blit, core aliases ----
+    {
+        VkPhysicalDeviceVulkan13Features f13 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
+        VkPhysicalDeviceDynamicRenderingFeatures fdr = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES, .pNext = &f13};
+        VkPhysicalDeviceSynchronization2Features fs2 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SYNCHRONIZATION_2_FEATURES, .pNext = &fdr};
+        VkPhysicalDeviceFeatures2 f2 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &fs2};
+        h_vkGetPhysicalDeviceFeatures2(&g_pdev, &f2);
+        CHECK(f13.synchronization2 && f13.dynamicRendering && fdr.dynamicRendering && fs2.synchronization2,
+              "vkGetPhysicalDeviceFeatures2 advertises synchronization2 and dynamicRendering");
+
+        const char *const v13_fns[] = {
+            "vkQueueSubmit2", "vkQueueSubmit2KHR", "vkCmdWriteTimestamp2", "vkCmdSetEvent2", "vkCmdResetEvent2", "vkCmdWaitEvents2",
+            "vkCmdCopyBuffer2", "vkCmdCopyImage2", "vkCmdCopyBufferToImage2", "vkCmdCopyImageToBuffer2", "vkCmdBlitImage2", "vkCmdResolveImage2",
+            "vkCmdBeginRendering", "vkCmdBeginRenderingKHR", "vkCmdEndRendering", "vkCmdEndRenderingKHR",
+            "vkCmdBindVertexBuffers2", "vkCmdSetCullMode", "vkCmdSetFrontFace", "vkCmdSetPrimitiveTopology",
+            "vkCmdSetViewportWithCount", "vkCmdSetScissorWithCount", "vkCmdSetDepthTestEnable", "vkCmdSetDepthWriteEnable",
+            "vkCmdSetDepthCompareOp", "vkCmdSetDepthBoundsTestEnable", "vkCmdSetStencilTestEnable", "vkCmdSetStencilOp",
+            "vkCmdPushDescriptorSet", "vkCmdPushDescriptorSetWithTemplate",
+        };
+        int all_v13 = 1;
+        for (size_t i = 0; i < sizeof v13_fns / sizeof *v13_fns; i++) all_v13 &= h_vkGetDeviceProcAddr(dev, v13_fns[i]) != NULL;
+        CHECK(all_v13, "vkGetDeviceProcAddr resolves all Vulkan 1.3 core, copy2, sync2, dynamic rendering and promoted EDS/push commands");
+
+        VkImage col = new_img(4, 4, VK_FORMAT_R8G8B8A8_UNORM, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
+        VkImage ds_a = new_img(4, 4, VK_FORMAT_D24_UNORM_S8_UINT, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
+        VkImage ds_b = new_img(4, 4, VK_FORMAT_D24_UNORM_S8_UINT, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+        VkImageView col_v = new_view(col, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_ASPECT_COLOR_BIT);
+        VkImageView ds_av = new_view(ds_a, VK_FORMAT_D24_UNORM_S8_UINT, VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT);
+        VkImageView ds_bv = new_view(ds_b, VK_FORMAT_D24_UNORM_S8_UINT, VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT);
+
+        VkFormat cf = VK_FORMAT_R8G8B8A8_UNORM;
+        VkPipelineRenderingCreateInfo prci = {
+            .sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO,
+            .colorAttachmentCount = 1, .pColorAttachmentFormats = &cf,
+            .depthAttachmentFormat = VK_FORMAT_D24_UNORM_S8_UINT,
+            .stencilAttachmentFormat = VK_FORMAT_D24_UNORM_S8_UINT,
+        };
+        VkShaderModule dr_vs = module_of_fn("t_vs", "0000000000000001"), dr_fs = module_of_fn("t_fs", "0000000000000002");
+        VkPipelineShaderStageCreateInfo st_col[2] = {stage(VK_SHADER_STAGE_VERTEX_BIT, dr_vs), stage(VK_SHADER_STAGE_FRAGMENT_BIT, dr_fs)};
+        VkPipelineVertexInputStateCreateInfo vi0 = {.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
+        VkPipelineInputAssemblyStateCreateInfo ia0 = {.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO, .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST};
+        VkViewport vp0 = {0, 0, 4, 4, 0, 1}; VkRect2D sc0 = {{0, 0}, {4, 4}};
+        VkPipelineViewportStateCreateInfo vps0 = {.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO, .viewportCount = 1, .pViewports = &vp0, .scissorCount = 1, .pScissors = &sc0};
+        VkPipelineRasterizationStateCreateInfo rs0 = {.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO, .cullMode = VK_CULL_MODE_NONE, .lineWidth = 1};
+        VkPipelineMultisampleStateCreateInfo ms0 = {.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO, .rasterizationSamples = VK_SAMPLE_COUNT_1_BIT};
+        VkPipelineDepthStencilStateCreateInfo ds_write = {.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO, .depthTestEnable = VK_TRUE, .depthWriteEnable = VK_TRUE, .depthCompareOp = VK_COMPARE_OP_LESS};
+        VkPipelineDepthStencilStateCreateInfo ds_eq = {.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO, .depthTestEnable = VK_TRUE, .depthWriteEnable = VK_FALSE, .depthCompareOp = VK_COMPARE_OP_EQUAL};
+        VkPipelineColorBlendAttachmentState ba0 = {.colorWriteMask = 0xF};
+        VkPipelineColorBlendStateCreateInfo bl0 = {.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO, .attachmentCount = 1, .pAttachments = &ba0};
+        VkGraphicsPipelineCreateInfo gpci = {
+            .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, .pNext = &prci,
+            .stageCount = 2, .pStages = st_col, .pVertexInputState = &vi0, .pInputAssemblyState = &ia0,
+            .pViewportState = &vps0, .pRasterizationState = &rs0, .pMultisampleState = &ms0,
+            .pDepthStencilState = &ds_write, .pColorBlendState = &bl0, .renderPass = VK_NULL_HANDLE,
+        };
+        VkPipeline p_dr = NULL, p_dr_eq = NULL;
+        h_vkCreateGraphicsPipelines(dev, VK_NULL_HANDLE, 1, &gpci, NULL, &p_dr);
+        gpci.pDepthStencilState = &ds_eq;
+        h_vkCreateGraphicsPipelines(dev, VK_NULL_HANDLE, 1, &gpci, NULL, &p_dr_eq);
+        CHECK(p_dr && p_dr->pso != nil && p_dr_eq && p_dr_eq->pso != nil,
+              "dynamic rendering pipelines build with renderPass == VK_NULL_HANDLE and VkPipelineRenderingCreateInfo");
+
+        // Render into col + ds_a via vkCmdBeginRendering, blit ds_a -> ds_b (combined depth+stencil 1:1), then depth-equal test against ds_b.
+        VkBuffer cp_src = new_buf(16, 0x3A), cp_dst = new_buf(16, 0);
+        VkCommandBuffer cb = new_cb(VK_COMMAND_BUFFER_LEVEL_PRIMARY);
+        VkBufferCopy2 bcr2 = {.sType = VK_STRUCTURE_TYPE_BUFFER_COPY_2, .srcOffset = 0, .dstOffset = 0, .size = 16};
+        VkCopyBufferInfo2 cbi2 = {.sType = VK_STRUCTURE_TYPE_COPY_BUFFER_INFO_2, .srcBuffer = cp_src, .dstBuffer = cp_dst, .regionCount = 1, .pRegions = &bcr2};
+        h_vkCmdCopyBuffer2(cb, &cbi2);
+        VkRenderingAttachmentInfo ca1 = {
+            .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, .imageView = col_v, .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, .storeOp = VK_ATTACHMENT_STORE_OP_STORE, .clearValue.color.float32 = {0, 0, 1, 1},
+        };
+        VkRenderingAttachmentInfo da1 = {
+            .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, .imageView = ds_av, .imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+            .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, .storeOp = VK_ATTACHMENT_STORE_OP_STORE, .clearValue.depthStencil = {1.0f, 0},
+        };
+        VkRenderingInfo ri1 = {
+            .sType = VK_STRUCTURE_TYPE_RENDERING_INFO, .renderArea = {{0, 0}, {4, 4}}, .layerCount = 1,
+            .colorAttachmentCount = 1, .pColorAttachments = &ca1, .pDepthAttachment = &da1, .pStencilAttachment = &da1,
+        };
+        h_vkCmdBeginRendering(cb, &ri1);
+        h_vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, p_dr);
+        h_vkCmdDraw(cb, 3, 1, 0, 0);
+        h_vkCmdEndRendering(cb);
+        VkImageBlit2 blit_r = {
+            .sType = VK_STRUCTURE_TYPE_IMAGE_BLIT_2,
+            .srcSubresource = {VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT, 0, 0, 1},
+            .srcOffsets = {{0, 0, 0}, {4, 4, 1}},
+            .dstSubresource = {VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT, 0, 0, 1},
+            .dstOffsets = {{0, 0, 0}, {4, 4, 1}},
+        };
+        VkBlitImageInfo2 bi2 = {
+            .sType = VK_STRUCTURE_TYPE_BLIT_IMAGE_INFO_2,
+            .srcImage = ds_a, .srcImageLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+            .dstImage = ds_b, .dstImageLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+            .regionCount = 1, .pRegions = &blit_r, .filter = VK_FILTER_NEAREST,
+        };
+        h_vkCmdBlitImage2(cb, &bi2);
+        // Clear col to blue, load blitted ds_b (depth should equal triangle's z=0.0), and draw with COMPARE_OP_EQUAL.
+        VkRenderingAttachmentInfo da2 = {
+            .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, .imageView = ds_bv, .imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+            .loadOp = VK_ATTACHMENT_LOAD_OP_LOAD, .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
+        };
+        VkRenderingInfo ri2 = {
+            .sType = VK_STRUCTURE_TYPE_RENDERING_INFO, .renderArea = {{0, 0}, {4, 4}}, .layerCount = 1,
+            .colorAttachmentCount = 1, .pColorAttachments = &ca1, .pDepthAttachment = &da2, .pStencilAttachment = &da2,
+        };
+        h_vkCmdBeginRendering(cb, &ri2);
+        h_vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, p_dr_eq);
+        h_vkCmdDraw(cb, 3, 1, 0, 0);
+        h_vkCmdEndRendering(cb);
+        h_vkEndCommandBuffer(cb);
+
+        VkFenceCreateInfo fci2 = {.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+        VkFence f2_sub = NULL; h_vkCreateFence(dev, &fci2, NULL, &f2_sub);
+        VkCommandBufferSubmitInfo cbsi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = cb};
+        VkSubmitInfo2 si2 = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2, .commandBufferInfoCount = 1, .pCommandBufferInfos = &cbsi};
+        CHECK(h_vkQueueSubmit2(queue, 1, &si2, f2_sub) == VK_SUCCESS, "vkQueueSubmit2 submits dynamic rendering + copy2 + D24S8 blit2");
+        CHECK(h_vkWaitForFences(dev, 1, &f2_sub, VK_TRUE, 5000000000ull) == VK_SUCCESS, "vkQueueSubmit2 fence completes");
+        CHECK(bytes(cp_dst)[0] == 0x3A && bytes(cp_dst)[15] == 0x3A, "vkCmdCopyBuffer2 copied exact bytes");
+        uint8_t dr_px[64] = {0};
+        download(col, 4, 4, dr_px);
+        CHECK(all_near(dr_px, 16, 255, 128, 0, 255),
+              "dynamic rendering + 1:1 D24S8 depth+stencil vkCmdBlitImage2 passes depth-equal draw (first texel %u,%u,%u,%u)",
+              dr_px[0], dr_px[1], dr_px[2], dr_px[3]);
+        h_vkDestroyFence(dev, f2_sub, NULL);
+        h_vkDestroyPipeline(dev, p_dr, NULL); h_vkDestroyPipeline(dev, p_dr_eq, NULL);
+    }
+    // ---- Failed command buffer raises g_ev.signaledValue so presentation/suspend waits cannot hang ----
+    @autoreleasepool {
+        h_vkQueueWaitIdle(queue);
+        uint64_t base_ev = g_ev.signaledValue;
+        // 1. Positive control: non-error completion does not prematurely raise g_ev from the CPU.
+        VkFakeCmdBuf *ok_cb = [VkFakeCmdBuf new];
+        ok_cb.status = MTLCommandBufferStatusCompleted;
+        subq_t *sq_ok = zalloc(sizeof *sq_ok);
+        uint64_t v_ok = submit_segment((id<MTLCommandBuffer>)ok_cb, sq_ok, NULL, 1);
+        CHECK(ok_cb.encodedVal == v_ok && atomic_load(&g_done) >= v_ok && g_ev.signaledValue == base_ev,
+              "non-error completion leaves g_ev to the GPU signal (ev=%llu, base=%llu)",
+              (unsigned long long)g_ev.signaledValue, (unsigned long long)base_ev);
+        // 2. Failed command buffer whose GPU encodeSignalEvent did not run raises g_ev and wakes waiters.
+        uint64_t target_v = g_ev_val + 1;
+        dispatch_semaphore_t woke = dispatch_semaphore_create(0);
+        MTLSharedEventListener *listener = [[MTLSharedEventListener alloc] initWithDispatchQueue:dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0)];
+        [g_ev notifyListener:listener atValue:target_v block:^(id<MTLSharedEvent> e, uint64_t val) { (void)e; (void)val; dispatch_semaphore_signal(woke); }];
+        VkFakeCmdBuf *err_cb = [VkFakeCmdBuf new];
+        err_cb.status = MTLCommandBufferStatusError;
+        err_cb.error = [NSError errorWithDomain:@"VkTest" code:1 userInfo:@{NSLocalizedDescriptionKey: @"synthetic GPU fault"}];
+        subq_t *sq_err = zalloc(sizeof *sq_err);
+        uint64_t v_err = submit_segment((id<MTLCommandBuffer>)err_cb, sq_err, NULL, 1);
+        CHECK(v_err == target_v && err_cb.encodedVal == v_err && g_ev.signaledValue == v_err && atomic_load(&g_done) >= v_err,
+              "failed command buffer raises g_ev.signaledValue (%llu == %llu) and advances g_done",
+              (unsigned long long)g_ev.signaledValue, (unsigned long long)v_err);
+        CHECK(dispatch_semaphore_wait(woke, dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC)) == 0,
+              "MTLSharedEvent waiter on failed submission value wakes up");
+        // 3. Monotonicity: an older failed value never lowers g_ev.signaledValue.
+        done_advance(base_ev, 1);
+        CHECK(g_ev.signaledValue == v_err, "older failed value does not lower g_ev.signaledValue (%llu == %llu)",
+              (unsigned long long)g_ev.signaledValue, (unsigned long long)v_err);
+    }
+    // ---- Switch VI swapchain instance layer, A2B10G10R10_SNORM vertex format, and ETC2/EAC + full ASTC texture formats ----
+    {
+        uint32_t nl = 0;
+        CHECK(h_vkEnumerateInstanceLayerProperties(&nl, NULL) == VK_SUCCESS && nl == 1,
+              "vkEnumerateInstanceLayerProperties reports 1 layer (got %u)", nl);
+        VkLayerProperties lp = {0};
+        uint32_t zero = 0;
+        CHECK(h_vkEnumerateInstanceLayerProperties(&zero, &lp) == VK_INCOMPLETE,
+              "vkEnumerateInstanceLayerProperties with count 0 returns VK_INCOMPLETE");
+        CHECK(h_vkEnumerateInstanceLayerProperties(&nl, &lp) == VK_SUCCESS && nl == 1 && !strcmp(lp.layerName, "VK_LAYER_NN_vi_swapchain"),
+              "vkEnumerateInstanceLayerProperties lists VK_LAYER_NN_vi_swapchain (got '%s')", lp.layerName);
+        uint32_t n_ext = 99;
+        CHECK(h_vkEnumerateInstanceExtensionProperties("VK_LAYER_NN_vi_swapchain", &n_ext, NULL) == VK_SUCCESS && n_ext == 0,
+              "vkEnumerateInstanceExtensionProperties accepts VK_LAYER_NN_vi_swapchain");
+        CHECK(h_vkEnumerateInstanceExtensionProperties("VK_LAYER_UNKNOWN", &n_ext, NULL) == VK_ERROR_LAYER_NOT_PRESENT,
+              "vkEnumerateInstanceExtensionProperties rejects unknown layer");
+        n_ext = 99;
+        CHECK(h_vkEnumerateDeviceExtensionProperties(&g_pdev, "VK_LAYER_NN_vi_swapchain", &n_ext, NULL) == VK_SUCCESS && n_ext == 0,
+              "vkEnumerateDeviceExtensionProperties accepts VK_LAYER_NN_vi_swapchain");
+        CHECK(h_vkEnumerateDeviceExtensionProperties(&g_pdev, "VK_LAYER_UNKNOWN", &n_ext, NULL) == VK_ERROR_LAYER_NOT_PRESENT,
+              "vkEnumerateDeviceExtensionProperties rejects unknown layer");
+
+        VkPhysicalDeviceFeatures feats = {0};
+        h_vkGetPhysicalDeviceFeatures(&g_pdev, &feats);
+        CHECK(feats.textureCompressionETC2 == VK_TRUE && feats.textureCompressionASTC_LDR == VK_TRUE,
+              "physical device advertises ETC2 and ASTC_LDR compression");
+
+        VkFormatProperties fp = {0};
+        h_vkGetPhysicalDeviceFormatProperties(&g_pdev, VK_FORMAT_A2B10G10R10_SNORM_PACK32, &fp);
+        CHECK((fp.bufferFeatures & VK_FORMAT_FEATURE_VERTEX_BUFFER_BIT) != 0,
+              "VK_FORMAT_A2B10G10R10_SNORM_PACK32 supports VK_FORMAT_FEATURE_VERTEX_BUFFER_BIT");
+        const VkFormat comp_fmts[] = {
+            VK_FORMAT_ETC2_R8G8B8_UNORM_BLOCK, VK_FORMAT_ETC2_R8G8B8_SRGB_BLOCK,
+            VK_FORMAT_ETC2_R8G8B8A1_UNORM_BLOCK, VK_FORMAT_ETC2_R8G8B8A8_UNORM_BLOCK,
+            VK_FORMAT_ETC2_R8G8B8A8_SRGB_BLOCK, VK_FORMAT_EAC_R11_UNORM_BLOCK,
+            VK_FORMAT_EAC_R11G11_SNORM_BLOCK, VK_FORMAT_ASTC_5x4_UNORM_BLOCK,
+            VK_FORMAT_ASTC_6x5_UNORM_BLOCK, VK_FORMAT_ASTC_12x12_SRGB_BLOCK,
+        };
+        int all_sampled = 1;
+        for (size_t i = 0; i < sizeof comp_fmts / sizeof *comp_fmts; i++) {
+            memset(&fp, 0, sizeof fp);
+            h_vkGetPhysicalDeviceFormatProperties(&g_pdev, comp_fmts[i], &fp);
+            all_sampled &= (fp.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT) != 0;
+        }
+        CHECK(all_sampled, "ETC2/EAC and non-square/large ASTC formats advertise SAMPLED_IMAGE_BIT");
     }
     printf("Vulkan commands: %d checks, %d failed\n", checks, fails);
     return fails != 0;

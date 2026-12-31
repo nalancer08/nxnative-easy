@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # C and Objective-C lint of dm/host and dm/gfx, as CI runs it (.github/workflows/lint-c.yml). Two commands:
 #   compdb  writes the compile database dm/host/gen/compile_commands.json from dry runs of the Makefiles (make -n -B): the host (dm/host), the texture tests (dm/gfx/tex/tests),
-#           every graphics test (dm/gfx/tests), the host tests (dm/host/tests) and the Metal sample (dm/gfx/metal), all for one profile (--game, default GAME or Super Mario Bros. Wonder).
+#           every graphics test (dm/gfx/tests) and the host tests (dm/host/tests), all for one profile (--game, default GAME or Super Mario Bros. Wonder).
 #           A source compiled by several of them keeps the first command (the host's). Third-party sources (dm/third_party) are left out.
 #   tidy    runs clang-tidy (the checks in .clang-tidy) on every source of the database and counts its findings per file and check, without line numbers, so that moving code does not
 #           change them. The counts are a ratchet, as dm/tools/lint_python.py's: more findings than dm/tools/lint_c_baseline.tsv lists for a file and check fail (a new one), and so
@@ -16,8 +16,8 @@
 # LLVM's clang-tidy is needed (Apple's toolchain has none): LLVM=<folder with bin/> (a release from github.com/llvm/llvm-project), else Homebrew's llvm@23 or llvm, else PATH.
 # The baseline names the LLVM it was made with, the release CI downloads (LLVM_VERSION in .github/workflows/lint-c.yml; test_lint_c.py keeps the two in step); another major
 # version finds other things, and tidy says so.
-# Usage: lint_c.py compdb [--game ID] | tidy [--update | --rebaseline] [--against REV] [--report FILE] [-j N] [FILE...]
-import argparse, collections, concurrent.futures, json, os, pathlib, re, shlex, shutil, subprocess, sys
+# Usage: lint_c.py compdb [--game ID] | tidy [--update | --rebaseline] [--against REV] [--report FILE] [--cache-dir DIR] [-j N] [FILE...]
+import argparse, collections, concurrent.futures, hashlib, json, os, pathlib, re, shlex, shutil, subprocess, sys, threading
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 DB_DIR = REPO / 'dm' / 'host' / 'gen'
@@ -41,7 +41,7 @@ def llvm_tool(name):
     sys.exit(f'{name} not found: set LLVM=<LLVM folder> or brew install llvm@23')
 
 def rel(p):
-    try: return pathlib.Path(p).resolve().relative_to(REPO).as_posix()
+    try: return pathlib.Path(p).resolve().relative_to(REPO.resolve()).as_posix()
     except ValueError: return None
 
 def linted(r):
@@ -53,8 +53,12 @@ def make_targets(d):
     ts = re.findall(r'^(t_[a-z0-9_]+):', (REPO / d / 'Makefile').read_text(), re.M)
     return sorted({t for t in ts if not re.search(r'tsan|asan|sanitize', t)})
 
+MAKE_ENV_STRIP = ('MAKEFLAGS', 'GNUMAKEFLAGS', 'MFLAGS', 'MAKELEVEL')
+
 def dry_run(d, targets, game):
-    r = subprocess.run(['make', '-n', '-B', '-k', '-w', f'GAME={game}', *targets], cwd=REPO / d, capture_output=True, text=True)
+    # Run serially and isolate ambient Make flags so recursive submakes cannot interleave or suppress Entering/Leaving directory lines.
+    env = {k: v for k, v in os.environ.items() if k not in MAKE_ENV_STRIP}
+    r = subprocess.run(['make', '-j1', '-n', '-B', '-k', '-w', 'CCACHE=', f'GAME={game}', *targets], cwd=REPO / d, env=env, capture_output=True, text=True)
     dirs, out = [REPO / d], []   # make -w names the folder each recursive make enters and leaves
     for line in r.stdout.split('\n'):
         m = re.match(r"make(?:\[\d+\])?: (Entering|Leaving) directory [`']([^']+)'", line)
@@ -83,11 +87,11 @@ def entries(cwd, line, sysroot):
     return [{'directory': str(cwd), 'file': str((cwd / s).resolve()), 'arguments': ['clang', *flags, '-c', str((cwd / s).resolve())]} for s in srcs]
 
 def compdb(game):
-    # the profile header, the host's shaders (host_msl_gen.h) and dmsh_chain.h must exist for the sources to parse: make writes the first two (game_profile, host_msl), the third is committed
-    subprocess.run(['make', '-s', '-C', str(REPO / 'dm/host'), f'GAME={game}', 'game_profile', 'host_msl'], check=True)
+    # every generated host header (game_profile.h, host_msl_gen.h, arm32_bridges_gen.h, ...) must exist for the sources to parse; dmsh_chain.h is committed
+    subprocess.run(['make', '-s', '-C', str(REPO / 'dm/host'), f'GAME={game}', 'host_headers'], check=True)
     sysroot = subprocess.run(['xcrun', '--show-sdk-path'], capture_output=True, text=True).stdout.strip() if sys.platform == 'darwin' else ''
     runs = [('dm/host', ['dmhost']), ('dm/gfx/tex/tests', make_targets('dm/gfx/tex/tests')), ('dm/gfx/tests', make_targets('dm/gfx/tests')),
-            ('dm/host/tests', make_targets('dm/host/tests')), ('dm/gfx/metal', ['all'])]
+            ('dm/host/tests', make_targets('dm/host/tests'))]
     db = merge_entries(e for d, targets in runs for cwd, line in dry_run(d, targets, game) for e in entries(cwd, line, sysroot))
     DB_DIR.mkdir(parents=True, exist_ok=True)
     (DB_DIR / 'compile_commands.json').write_text(json.dumps(db, indent=1) + '\n')
@@ -105,11 +109,187 @@ def merge_entries(es):
 # ---------- clang-tidy ----------
 DIAG = re.compile(r'^(.+?):(\d+):(\d+): (warning|error): (.*?) \[([^\]]+)\]$')
 
+def is_compile_error(diag):
+    # parse_diags keeps clang-diagnostic-* only for severity == 'error'
+    return diag[3].startswith('clang-diagnostic-')
+
 def tidy_one(tool, f):
     r = subprocess.run([tool, '-p', str(DB_DIR), '--quiet', f], capture_output=True, text=True, cwd=REPO)
     if r.returncode < 0 or 'PLEASE submit a bug report' in r.stderr:   # a crash would otherwise read as a file without findings
         sys.exit(f'[RED] lint_c: clang-tidy crashed on {rel(f)} (exit {r.returncode}):\n{r.stderr[-4000:]}')
-    return f, parse_diags(r.stdout)
+    out = parse_diags(r.stdout)
+    if r.returncode != 0 and not any(is_compile_error(o) for o in out):
+        # e.g. a compile error in an unlinted header (dm/host/gen/, SDK) or a driver error without file:line:col:
+        detail = (next((line.strip() for line in r.stdout.splitlines() if ': error:' in line or ': fatal error:' in line or line.startswith(('error:', 'fatal error:'))), '')
+                  or next((line.strip() for line in r.stderr.splitlines() if line.strip()), '')
+                  or f'clang-tidy exited {r.returncode}')
+        out.append((rel(f) or f, 1, 1, 'clang-diagnostic-error', detail))
+    return f, out
+
+
+def parse_depfile(text):
+    # GNU Make depfile from `clang -MM -MT dep`: `dep: a.c b.h \\\n  c.h` (handles backslash-escaped spaces).
+    joined = text.replace('\\\r\n', ' ').replace('\\\n', ' ')
+    _, _, rhs = joined.partition(':')
+    deps, cur, i = [], [], 0
+    while i < len(rhs):
+        ch = rhs[i]
+        if ch == '\\' and i + 1 < len(rhs) and rhs[i + 1] in (' ', '#', '$', '\\'):
+            cur.append(rhs[i + 1]); i += 2
+        elif ch.isspace():
+            if cur: deps.append(''.join(cur)); cur = []
+            i += 1
+        else:
+            cur.append(ch); i += 1
+    if cur: deps.append(''.join(cur))
+    return deps
+
+
+def tu_deps(entry):
+    # Local dependency list of a compile_commands entry via `clang -MM -MT dep`, resolved to absolute paths.
+    args = list(entry.get('arguments', []))
+    if not args: return None
+    cmd = [args[0], '-MM', '-MT', 'dep', '-w', *[a for a in args[1:] if a != '-c']]
+    r = subprocess.run(cmd, cwd=entry['directory'], capture_output=True, text=True)
+    if r.returncode != 0: return None
+    base = pathlib.Path(entry['directory'])
+    paths = []
+    for p in parse_depfile(r.stdout):
+        pp = pathlib.Path(p)
+        paths.append(str((pp if pp.is_absolute() else base / pp).resolve()))
+    src = str(pathlib.Path(entry['file']).resolve())
+    if src not in paths: paths.insert(0, src)
+    return sorted(set(paths))
+
+
+REPO_PREFIX = '<REPO>/'
+
+
+def _canon_path(p):
+    r = rel(p)
+    return (REPO_PREFIX + r) if r is not None else str(p)
+
+
+def _resolve_canon_path(p):
+    if p.startswith(REPO_PREFIX):
+        return str(REPO.resolve() / p[len(REPO_PREFIX):])
+    return p
+
+
+def _canon_arg(arg, repo_roots):
+    for root in repo_roots:
+        if arg == root:
+            return '<REPO>'
+        if arg.startswith(root + os.sep):
+            return REPO_PREFIX + arg[len(root) + 1:].replace(os.sep, '/')
+        for flag in ('-I', '-isystem', '-iquote', '-include'):
+            if arg.startswith(flag + root):
+                rest = arg[len(flag) + len(root):]
+                if not rest or rest.startswith(os.sep):
+                    return flag + '<REPO>' + rest.replace(os.sep, '/')
+    return arg
+
+
+def file_sha256(path, memo, lock=None):
+    if lock is not None:
+        with lock:
+            if path in memo:
+                return memo[path]
+    elif path in memo:
+        return memo[path]
+    try:
+        h = hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()
+    except OSError:
+        h = None
+    if lock is not None:
+        with lock:
+            memo[path] = h
+    else:
+        memo[path] = h
+    return h
+
+
+def cache_meta(version, entry, clang_tidy_sha, sdk_id):
+    repo_roots = tuple(dict.fromkeys((str(REPO.resolve()), str(REPO))))
+    payload = json.dumps({
+        'v': 2,
+        'version': version,
+        'config': clang_tidy_sha,
+        'sdk': sdk_id,
+        'directory': _canon_path(entry.get('directory', '')),
+        'arguments': [_canon_arg(a, repo_roots) for a in entry.get('arguments', [])],
+    }, sort_keys=True)
+    return hashlib.sha256(payload.encode()).hexdigest()
+
+
+def cache_path(cache_dir, f):
+    key = rel(f) or f
+    return pathlib.Path(cache_dir) / f'{hashlib.sha256(key.encode()).hexdigest()}.json'
+
+
+def cache_load(cache_dir, f, meta, memo):
+    p = cache_path(cache_dir, f)
+    if not p.is_file(): return None
+    try:
+        doc = json.loads(p.read_text())
+    except (OSError, ValueError):
+        return None
+    if doc.get('meta') != meta: return None
+    deps = doc.get('deps')
+    if not isinstance(deps, dict) or not deps: return None
+    for dep_key, saved_sha in deps.items():
+        if file_sha256(_resolve_canon_path(dep_key), memo) != saved_sha:
+            return None
+    return [tuple(d) for d in doc.get('diags', [])]
+
+
+def cache_save(cache_dir, f, entry, meta, diags, memo, lock=None):
+    deps = tu_deps(entry)
+    if not deps: return
+    dep_hashes = {}
+    for dep_path in deps:
+        h = file_sha256(dep_path, memo, lock)
+        if h is None: return
+        dep_hashes[_canon_path(dep_path)] = h
+    p = cache_path(cache_dir, f)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(f'.{os.getpid()}.{threading.get_ident()}.tmp')
+    tmp.write_text(json.dumps({'meta': meta, 'deps': dep_hashes, 'diags': [list(d) for d in diags]}))
+    tmp.replace(p)
+
+
+def sdk_identity():
+    if sys.platform != 'darwin' or not shutil.which('xcrun'): return ''
+    r = subprocess.run(['xcrun', '--show-sdk-version'], capture_output=True, text=True)
+    p = subprocess.run(['xcrun', '--show-sdk-path'], capture_output=True, text=True)
+    return f'{r.stdout.strip()}|{p.stdout.strip()}'
+
+
+INC_RE = re.compile(r'^\s*#\s*include\s+"([^"]+\.inc)"', re.M)
+
+
+def order_files(files):
+    # Largest translation units first (e.g. nvn_mtl.m, including its transitively included .inc files) so heavy files start immediately instead of trailing at the end.
+    memo = {}
+
+    def size_of(f, seen):
+        p = os.path.realpath(f)
+        if p in seen: return 0
+        if p in memo: return memo[p]
+        seen.add(p)
+        try:
+            st = os.path.getsize(p)
+            txt = pathlib.Path(p).read_text(errors='replace')
+        except OSError:
+            return 0
+        total = st
+        base = os.path.dirname(p)
+        for target in INC_RE.findall(txt):
+            total += size_of(os.path.join(base, target), seen)
+        memo[p] = total
+        return total
+
+    return sorted(files, key=lambda f: (-size_of(f, set()), f))
 
 def parse_diags(text):
     # clang-tidy's findings in dm/host and dm/gfx as (file, line, column, check, message); a finding of several checks counts for each
@@ -117,12 +297,12 @@ def parse_diags(text):
     for line in text.split('\n'):
         m = DIAG.match(line)
         if not m: continue
-        path, ln, col, _, msg, checks = m.groups()
+        path, ln, col, severity, msg, checks = m.groups()
         r = rel(path)
         if not linted(r): continue
         for check in checks.split(','):
-            # the compiler's own warnings are the build's to report; a parse error is kept (the file was not fully checked)
-            if check.startswith('clang-diagnostic-') and check != 'clang-diagnostic-error': continue
+            # the compiler's own warnings are the build's to report; an error is kept, whatever its name: the static analyzer skips a source that does not compile
+            if check.startswith('clang-diagnostic-') and severity != 'error': continue
             out.append((r, int(ln), int(col), check, msg))
     return out
 
@@ -192,29 +372,74 @@ def tidy(args):
     dbf = DB_DIR / 'compile_commands.json'
     if not dbf.exists(): sys.exit(f'{dbf.relative_to(REPO)} is missing: run lint_c.py compdb first')
     if (args.update or args.rebaseline) and args.files: sys.exit('--update and --rebaseline write the whole baseline: run them without files')
-    files = [e['file'] for e in json.loads(dbf.read_text())]
+    db_entries = json.loads(dbf.read_text())
+    entry_by_file = {e['file']: e for e in db_entries}
+    files = [e['file'] for e in db_entries]
     if args.files: files = [str((REPO / f).resolve()) for f in args.files]
+    cache_dir = getattr(args, 'cache_dir', None)
+    if not isinstance(cache_dir, (str, os.PathLike)): cache_dir = None
     found = set()
+    hits = 0
+    to_run = []
+    meta_by_file = {}
+    sha_memo = {}
+    if cache_dir:
+        cfg_sha = file_sha256(str(REPO / '.clang-tidy'), sha_memo) or ''
+        sdk_id = sdk_identity()
+        for f in files:
+            entry = entry_by_file.get(f)
+            if entry is not None:
+                meta = cache_meta(version, entry, cfg_sha, sdk_id)
+                meta_by_file[f] = meta
+                cached = cache_load(cache_dir, f, meta, sha_memo)
+                if cached is not None:
+                    found.update(cached)
+                    hits += 1
+                    continue
+            to_run.append(f)
+    else:
+        to_run = list(files)
+    done = hits
+    if cache_dir:
+        print(f'lint_c cache: {hits} hits, {len(to_run)} misses (of {len(files)} sources)', flush=True)
+
+    sha_lock = threading.Lock()
+
+    def run_and_cache(f):
+        f, out = tidy_one(tool, f)
+        if cache_dir and f in meta_by_file and f in entry_by_file and not any(is_compile_error(o) for o in out):
+            cache_save(cache_dir, f, entry_by_file[f], meta_by_file[f], out, sha_memo, sha_lock)
+        return f, out
+
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as ex:
-        for i, (f, out) in enumerate(ex.map(lambda f: tidy_one(tool, f), files)):
+        futs = [ex.submit(run_and_cache, f) for f in order_files(to_run)]
+        for fut in concurrent.futures.as_completed(futs):
+            f, out = fut.result()
+            done += 1
             found.update(out)   # a header's finding comes once from every source that includes it
-            print(f'[{i + 1}/{len(files)}] {rel(f)}: {sum(1 for o in out if o[0] == rel(f))} findings', flush=True)
+            print(f'[{done}/{len(files)}] {rel(f)}: {sum(1 for o in out if o[0] == rel(f))} findings', flush=True)
     found = sorted(found)
     counts = collections.Counter((f, c) for f, _, _, c, _ in found)
+    compile_errors = any(is_compile_error(o) for o in found)
     if args.report:
         pathlib.Path(args.report).write_text(''.join(f'{f}:{l}:{c}: {msg} [{chk}]\n' for f, l, c, chk, msg in found))
     print(f'{version}: {len(found)} findings in {len({f for f, _ in counts})} files, {len(counts)} file/check pairs')
     if args.rebaseline:
-        write_baseline(counts, version); print(f'wrote {BASELINE.relative_to(REPO)}'); return 0
+        if not compile_errors:
+            write_baseline(counts, version); print(f'wrote {BASELINE.relative_to(REPO)}'); return 0
+        print('lint_c: refusing --rebaseline because some sources failed to compile')
     base = read_baseline()
     made = baseline_llvm(BASELINE.read_text()) if BASELINE.exists() else None
     if made and made.split('.')[0] != version.removeprefix('LLVM ').split('.')[0]:
         print(f'::warning::the baseline was made with LLVM {made}, this is {version}: another major version finds other things')
     if args.update:
-        shrunk = shrink(base, counts)
-        write_baseline(shrunk, f'LLVM {made}' if made else version)
-        print(f'lint_c: baseline {sum(base.values())} -> {sum(shrunk.values())} findings'); base = shrunk
-    worse, better = compare(counts, base, partial=bool(args.files))
+        if not compile_errors:
+            shrunk = shrink(base, counts)
+            write_baseline(shrunk, f'LLVM {made}' if made else version)
+            print(f'lint_c: baseline {sum(base.values())} -> {sum(shrunk.values())} findings'); base = shrunk
+        else:
+            print('lint_c: refusing --update because some sources failed to compile')
+    worse, better = compare(counts, base, partial=bool(args.files) or compile_errors)
     md = []
     for (f, c), n, b in worse:
         print(f'{f}: {c}: {n} findings, the baseline has {b}')
@@ -228,7 +453,7 @@ def tidy(args):
     summary(f'### clang-tidy ({version})\n\n{len(found)} findings, {line}.'
             + ('\n\nNew findings (fix them, or silence a false positive on its line with `// NOLINT(<check>)` and a reason):\n\n' + '\n'.join(md) if worse else '')
             + (f'\n\n{len(better)} file/check pairs are below the baseline: `python3 dm/tools/lint_c.py tidy --update` shrinks it.' if better else ''))
-    rc = 1 if worse or better else 0
+    rc = 1 if worse or better or compile_errors else 0
     if args.against: rc |= against(args.against, base)
     return rc
 
@@ -241,7 +466,8 @@ def main():
     g.add_argument('--update', action='store_true', help='shrink the baseline to the findings the code still has')
     g.add_argument('--rebaseline', action='store_true', help='write every current finding (only after raising LLVM_VERSION)')
     p.add_argument('--against', metavar='REV', help='also fail when the baseline grew over the one at REV')
-    p.add_argument('--report'); p.add_argument('-j', '--jobs', type=int, default=os.cpu_count())
+    p.add_argument('--report'); p.add_argument('--cache-dir', help='directory for per-TU clang-tidy cache')
+    p.add_argument('-j', '--jobs', type=int, default=os.cpu_count())
     p.add_argument('files', nargs='*')
     a = ap.parse_args()
     if a.cmd == 'compdb': compdb(a.game); return 0

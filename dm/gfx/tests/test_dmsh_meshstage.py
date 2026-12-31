@@ -164,8 +164,8 @@ def sph(pos=0xf0, generics=b''):
     return bytes(s)
 
 
-def control(stage, threads=32, payload=256, task=0, max_v=0, max_p=0, prim_at=0, verts=0):
-    c = bytearray(0x80); c[0x56] = stage; struct.pack_into('<2H', c, 0x58, threads, payload); c[0x5e] = task; c[0x5f] = verts; struct.pack_into('<2H', c, 0x60, max_v, max_p)
+def control(stage, threads=32, payload=256, task=0, max_v=0, max_p=0, prim_at=0, verts=0, shared=0):
+    c = bytearray(0x80); c[0x56] = stage; struct.pack_into('<3H', c, 0x58, threads, payload, shared); c[0x5e] = task; c[0x5f] = verts; struct.pack_into('<2H', c, 0x60, max_v, max_p)
     if prim_at: struct.pack_into('<I', c, 0x64, prim_at); c[0x68] = 0x80
     return bytes(c)
 
@@ -195,7 +195,7 @@ class Facts(unittest.TestCase):
         self.assertEqual(ms.memory(t), ([0, 0x10, 0x10, 0x10 + 27904], 0x10 + 27904))
         m = ms.info(control(7, threads=26, payload=27904, task=1, max_v=64, max_p=126), sph(0xf0, b'\x30'))
         lay, size = ms.memory(m)
-        self.assertEqual(lay[2], 0x10); self.assertEqual(lay[4:], [lay[3] - lay[2], 6, 64 * 24])   # stage[4..6] vertex records stay intact; the input is not in stage memory
+        self.assertEqual(lay, [0, 0x10, 0x10, 0x10 + 1536])   # the input is not in stage memory
         self.assertLessEqual(size, ms.METAL_MAX_SHARED)
         self.assertEqual(ms.payload_words(m), 6976)
 
@@ -235,28 +235,19 @@ class Facts(unittest.TestCase):
 
     def test_without_per_primitive_components_unchanged(self):   # the same shader without a per-primitive SPH keeps the layout it had
         i = ms.info(control(7, payload=128, max_v=128, max_p=126), sph(0xf0))
-        lay, size = ms.memory(i); self.assertEqual((lay[:4], size), ([0, 0x10, 0x90, 0x890], 0x890 + 4 + 3 * 128))   # index bytes for whole primitive blocks (d365496d); [4..6]: the vertex records (test_mesh_vertex_records)
+        lay, size = ms.memory(i); self.assertEqual((lay, size), ([0, 0x10, 0x90, 0x890], 0x890 + 4 + 3 * 128))   # index bytes for whole primitive blocks (d365496d)
 
     def test_system_values_of_an_sph(self):
         self.assertEqual(ms.sph_system(sph(0xf1)), [8]); self.assertEqual(ms.sph_system(sph(0xf0)), [])
 
-    def test_mesh_vertex_records(self):   # PRAGMATA 6adf14e9a4100082's shape: 128 vertices of 6 components. Its non-skew attribute stores (mode 0xb8) name vertex records from
-        # the end of its own SoA area, 24 bytes a vertex: [4..6] tell the translator where (AosToSoa)
-        lay, _ = ms.memory(ms.info(control(7, payload=128, max_v=128, max_p=64), sph(0xf0, b'\x30')))
-        self.assertEqual(lay[4:], [lay[3] - lay[2], 6, 128 * 24])
-        lay, _ = ms.memory(ms.info(control(7, payload=128, max_v=128, max_p=128), sph(0xf0)))   # 4fcffc73d65dc1ed's shape: 4 components
-        self.assertEqual(lay[4:], [lay[3] - lay[2], 4, 128 * 16])
-        self.assertEqual(len(ms.memory(ms.info(control(6), bytes(0x80)))[0]), 4)   # a task's mode 0xb8 is its payload: no records
-
-    def test_vertex_record_to_soa_word(self):   # InstEmitAmpereMem.cs AosToSoa's arithmetic: v = w * ceil(2^18 / n) >> 18 is w / n for every record word a Metal mesh can have
-        for n in range(1, 33):
-            m = ((1 << 18) + n - 1) // n
-            for v in range(256):
-                for c in range(n):
-                    w = v * n + c; vv = (w * m) >> 18
-                    self.assertEqual((vv, w - vv * n), (v, c))
-        n = 6; m = ((1 << 18) + n - 1) // n; rel = 37 * 24 + 5 * 4; w = rel >> 2; v = (w * m) >> 18   # vertex 37, component 5: block 1, lane 5
-        self.assertEqual((v >> 5) * n * 0x80 + (v & 31) * 4 + (w - v * n) * 0x80, 0x300 + 5 * 4 + 5 * 0x80)
+    def test_mesh_shared_memory_reserves_space_before_primitives(self):   # control +0x5c: non-skew (0xb8) ISBE shared area after SoA outputs (Kunitsu-Gami 3fe91d60f146f73e / 53c9b74aa94e1ca8)
+        i = ms.info(control(7, payload=128, shared=7168, max_v=128, max_p=128, prim_at=0x80), sph(0xf0, b'\x0f\x07\x03') + sph(0x01))
+        self.assertEqual(i['shared'], 7168)
+        lay, size = ms.memory(i)
+        # 4 vertex blocks * 13 comps * 128 B = 6656, plus 4 prim blocks * 1 comp * 128 B = 512 -> soa = 7168; + 7168 shared = 14336 before prim
+        self.assertEqual(lay, [0, 0x10, 0x90, 0x90 + 7168 + 7168])
+        self.assertEqual(size, lay[3] + 4 + 3 * 128)
+        self.assertEqual(len(ms.memory(ms.info(control(6), bytes(0x80)))[0]), 4)   # a task's mode 0xb8 is its payload: no mesh shared area
 
     def test_largest_of_the_game_fits_metal(self):   # c34e01565dac1124: 256 vertices, 192 primitives
         i = ms.info(control(7, max_v=256, max_p=192), sph(0xf0, b'\x00\x0f'))
@@ -298,7 +289,33 @@ class Stage(unittest.TestCase):
         self.assertNotIn('kernel void', src)
 
     def test_memory_starts_at_zero(self):   # the count byte relies on it (InstEmitAmpereMem.cs AStageOut)
-        self.assertIn('_23[i] = 0u;', self.task()[0])
+        self.assertIn('((threadgroup uint4*)&_23[0])[i] = uint4(0u);', self.task()[0])
+        # Non-multiple-of-4 word count still clears the scalar tail
+        src = self.mesh(vertices=32, primitives=32, pos=0xf8, verts=1)[0]
+        self.assertIn('((threadgroup uint4*)&_23[0])[i] = uint4(0u);', src)
+        self.assertIn('_23[i] = 0u;', src)
+
+    def test_culled_meshlet_skips_export_loops_and_still_releases_scratch(self):
+        # np == 0 must skip vertex/primitive/index export loops while still releasing any leased scratch slice
+        for src, spilled in ((self.mesh(primitive=True)[0], False), (self.big()[0], True)):
+            for entry in src.split('[[mesh]] void ')[1:]:
+                self.assertIn('    if (np > 0u)\n    {\n', entry)
+                guard_pos = entry.index('    if (np > 0u)\n    {\n')
+                self.assertLess(guard_pos, entry.index('dm_out.set_vertex(n, v);'))
+                self.assertLess(guard_pos, entry.index('dm_out.set_primitive(n, p);'))
+                self.assertLess(guard_pos, entry.index('dm_out.set_index(n,'))
+                if spilled:
+                    rel_pos = entry.index('atomic_store_explicit((device atomic_uint*)dm_scr')
+                    close_guard = entry.rindex('    }\n', guard_pos, rel_pos)
+                    self.assertGreater(rel_pos, close_guard)
+
+    def test_task_fed_mesh_skips_redundant_payload_zero_and_barriers(self):
+        src = self.mesh(task=True)[0]
+        for entry in src.split('[[mesh]] void ')[1:]:
+            # Zeroing starts at out/4 (9) instead of 0, skipping the payload area written by dm_payload.w
+            self.assertIn('for (uint i = 9u + gl_LocalInvocationID.x; i <', entry)
+            # Only 2 barriers per entry: one before dm_stage_body and one after (no redundant pre-fill or post-copy barrier)
+            self.assertEqual(entry.count('threadgroup_barrier(mem_flags::mem_threadgroup)'), 2)
 
     def test_loop_guard_counter_before_the_stage_memory(self):   # dmsh_build.py loop_guard runs first: its counter comes before the array and stays in the body
         i = ms.info(control(6), bytes(0x80))
@@ -361,7 +378,7 @@ class Stage(unittest.TestCase):
     def test_pad_unwritten_pixel_inputs(self):   # Ocarina of Time's foliage point mesh 3a6340a04bf09797 writes no generic output, its pixel shader 2a7c48d595feaaeb reads locn5
         src = self.mesh(primitive=True, reads={0: 1, 1: 1, 5: 0xf})[0]   # 1 is a vertex output and 0 a primitive output: only 5 is padded, as (0,0,0,1)
         self.assertIn('    float4 dm_pad5 [[user(locn5)]];\n};', src)
-        self.assertIn('        v.dm_pad5 = float4(0.0, 0.0, 0.0, 1.0);\n', src)
+        self.assertIn('            v.dm_pad5 = float4(0.0, 0.0, 0.0, 1.0);\n', src)
         self.assertEqual(src.count('[[user(locn1)]]'), 1); self.assertEqual(src.count('[[user(locn0)]]'), 1)
         self.assertNotIn('dm_pad', self.mesh(primitive=True)[0])
 
@@ -434,6 +451,56 @@ class Stage(unittest.TestCase):
         src = self.mesh()[0]
         self.assertNotIn('dm_prim_t', src); self.assertNotIn('[[primitive_id]]', src)
 
+    def test_per_primitive_viewport_mask_alone(self):
+        # FF7 Rebirth 81946e00dfb03d41 / 0d894e6dce90a03f: per-primitive SPH enables only ViewportMask (0x4f bit 0, attr 0x3a0), which Ampere uses for SV_CullPrimitive (1 = keep, 0 = cull).
+        # It must reserve a primitive block before prim (else primitive 0's mask overwrites the count byte and every workgroup draws nothing) and collapse culled triangles to degenerate vertex 0.
+        psph = bytearray(0x80); psph[0x4f] = 0x01
+        i = ms.info(control(7, payload=128, max_v=32, max_p=32, prim_at=0x80), sph(0xf0) + bytes(psph))
+        self.assertEqual((i['primitive'], i['primitive_system']), ([], 1))
+        lay, size = ms.memory(i)
+        self.assertEqual(lay, [0, 0x10, 0x90, 0x90 + 4 * 0x80 + 1 * 0x80])
+        src = ms.to_stage(KERNEL % (size // 4, lay[3] // 4), i)
+        self.assertNotIn('dm_prim_t', src)
+        self.assertNotIn('prim', i)
+        self.assertIn('uint np = min(_23[196] >> 24, 32u);', src)
+        self.assertIn('uint pb = 164u + (p / 32u) * 32u + p % 32u;', src)
+        self.assertIn('_23[pb + 0u] != 0u ? ((_23[at >> 2] >> ((at & 3u) * 8u)) & 0xffu) : 0u', src)
+
+    def test_per_primitive_generic_before_viewport_mask(self):
+        # FF7 Rebirth d0f334b3cc9c0776: per-primitive SPH enables generic 0.x (0x36 bit 0) and ViewportMask (0x4f bit 0).
+        # In OMAP bit order generic 0.x comes at component 0 and ViewportMask at component 1 (not shifted by trailing system bits).
+        psph = bytearray(0x80); psph[0x36] = 0x01; psph[0x4f] = 0x01
+        i = ms.info(control(7, payload=128, max_v=32, max_p=32, prim_at=0x80), sph(0xf0) + bytes(psph))
+        self.assertEqual((i['primitive'], i['primitive_system']), ([(0, 0)], 1))
+        lay, size = ms.memory(i)
+        self.assertEqual(lay[3], 0x90 + (4 + 2) * 0x80)
+        src = ms.to_stage(KERNEL % (size // 4, lay[3] // 4), i)
+        self.assertIn('uint b = 164u + (n / 32u) * 64u + n % 32u;', src)
+        self.assertRegex(src, r'p\.p0 = float4\(as_type<float>\(_23\[b \+ 0u\]\), 0\.0, 0\.0, 1\.0\);')
+        self.assertIn('_23[pb + 32u] != 0u ?', src)
+
+    def test_per_primitive_pid_generic_and_viewport_mask_order(self):
+        # Leading system value (0x60 PrimitiveId), generic 0.x (0x80), trailing system value (0x3a0 ViewportMask) -> components 0, 1, 2
+        psph = bytearray(0x80); psph[0x35] = 0x01; psph[0x36] = 0x01; psph[0x4f] = 0x01
+        i = ms.info(control(7, payload=128, max_v=32, max_p=32, prim_at=0x80), sph(0xf0) + bytes(psph))
+        lay, size = ms.memory(i)
+        self.assertEqual(lay[3], 0x90 + (4 + 3) * 0x80)
+        src = ms.to_stage(KERNEL % (size // 4, lay[3] // 4), i)
+        self.assertIn('p.dm_pid = _23[b + 0u];', src)
+        self.assertRegex(src, r'p\.p0 = float4\(as_type<float>\(_23\[b \+ 32u\]\), 0\.0, 0\.0, 1\.0\);')
+        self.assertIn('_23[pb + 64u] != 0u ?', src)
+
+    def test_vertex_trailing_omap_bit_reserves_stride(self):
+        # FF7 Rebirth ms_game.bin (0b806355d3977e52 / ce1ac4d740cf01de): vertex SPH sets 0x48 bit 7 (ClipDistance7, 0x2dc) after position + 11 generics -> 16 components per 32-vertex block.
+        vsph = bytearray(sph(0xf0, b'\xff\x07')); vsph[0x48] = 0x80
+        i = ms.info(control(7, payload=128, max_v=128, max_p=128), bytes(vsph))
+        self.assertEqual(len(i['vertex']), 16)
+        lay, size = ms.memory(i)
+        self.assertEqual(lay[3], 0x90 + 4 * 16 * 0x80)
+        src = ms.to_stage(KERNEL % (size // 4, lay[3] // 4), i)
+        self.assertIn('uint b = 36u + (n / 32u) * 512u + n % 32u;', src)
+        self.assertNotIn('asys', src)
+
     def test_past_metal_refused(self):
         with self.assertRaises(ValueError): self.mesh(vertices=300)
 
@@ -484,7 +551,7 @@ class Stage(unittest.TestCase):
             self.assertNotIn('threadgroup spvUnsafeArray', entry)
             self.assertNotIn('barrier(mem_flags::mem_threadgroup)', entry)
         self.assertIn(f'dm_stage_body(constant spvDescriptorSetBuffer0& spvDescriptorSet0, uint3 gl_LocalInvocationID, device spvUnsafeArray<uint, {w}>& _23)', src)
-        self.assertEqual(src.count('threadgroup_barrier(mem_flags::mem_device | mem_flags::mem_threadgroup)'), 8)   # the start, the two around the body and the release's, in each depth convention
+        self.assertEqual(src.count('threadgroup_barrier(mem_flags::mem_device | mem_flags::mem_threadgroup)'), 6)   # the two around the body and the release's, in each depth convention
 
     def test_device_slice_takes_the_byte_store_helpers(self):
         src = self.big(store=True)[0]
@@ -495,7 +562,7 @@ class Stage(unittest.TestCase):
 
     def test_device_slice_only_where_it_pays(self):   # a stage array under 6000 bytes, a task shader, or a group that is not one SIMD-group stay in threadgroup memory
         for src, i in (self.mesh(primitive=True), self.task(), self.big(threads=64)):
-            self.assertNotIn('spill', i); self.assertNotIn('dm_scr', src); self.assertRegex(src, r'\n    threadgroup spvUnsafeArray<uint, \d+> _23;\n')
+            self.assertNotIn('spill', i); self.assertNotIn('dm_scr', src); self.assertRegex(src, r'\n    alignas\(16\) threadgroup spvUnsafeArray<uint, \d+> _23;\n')
             self.assertNotIn('mem_device', src); self.assertNotIn('dm_tag', src)
 
     def test_payload_spill_task_stores_in_slice_and_fences(self):

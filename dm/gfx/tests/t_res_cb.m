@@ -24,18 +24,22 @@ static int checks, failed;
 // What the wrappers saw, under g_t_mu: command buffers that named g_res and those that named g_snap_res since their last begin (pointers; a commit takes its buffer out); since mark(),
 // commits on each queue ([0] g_q, [1] g_q4, [2] g_pq4), those whose buffer had not named both, and namings of g_t_layer_set (the test's drawable layer); and sets attached to a queue
 static pthread_mutex_t g_t_mu = PTHREAD_MUTEX_INITIALIZER;
-static CFMutableSetRef g_t_named, g_t_named_snap;
-static uint64_t g_t_commits[3], g_t_unnamed[3], g_t_layer_named; static int g_t_attached;
+static CFMutableSetRef g_t_named, g_t_named_tmp, g_t_named_snap;
+static uint64_t g_t_commits[3], g_t_unnamed[3], g_t_unlocked[3], g_t_layer_named; static int g_t_attached;
 static const char *const g_t_qname[3] = {"g_q", "g_q4", "g_pq4"};
 static id g_t_layer_set;
 static void t_committed(int q4, void *cb) {
-    pthread_mutex_lock(&g_t_mu); g_t_commits[q4]++; if (!CFSetContainsValue(g_t_named, cb) || !CFSetContainsValue(g_t_named_snap, cb)) g_t_unnamed[q4]++;
-    CFSetRemoveValue(g_t_named, cb); CFSetRemoveValue(g_t_named_snap, cb); pthread_mutex_unlock(&g_t_mu);
+    int unlocked = 0;
+    if (q4 && os_unfair_lock_trylock(&g_res_commit_mu)) { os_unfair_lock_unlock(&g_res_commit_mu); unlocked = 1; }
+    pthread_mutex_lock(&g_t_mu); g_t_commits[q4]++; if (!CFSetContainsValue(g_t_named, cb) || !CFSetContainsValue(g_t_named_tmp, cb) || !CFSetContainsValue(g_t_named_snap, cb)) g_t_unnamed[q4]++;
+    if (unlocked) g_t_unlocked[q4]++;
+    CFSetRemoveValue(g_t_named, cb); CFSetRemoveValue(g_t_named_tmp, cb); CFSetRemoveValue(g_t_named_snap, cb); pthread_mutex_unlock(&g_t_mu);
 }
 static IMP o_use_cl, o_use_4, o_begin_4, o_commit_cl, o_commit_4, o_commit_4o, o_add_cl, o_add_4;
 static void h_use(id self, SEL s, id set, IMP o) {
     pthread_mutex_lock(&g_t_mu);
     if (set == g_res) CFSetAddValue(g_t_named, (__bridge void *)self);
+    if (set == g_tmp_res) CFSetAddValue(g_t_named_tmp, (__bridge void *)self);
     if (set == g_snap_res) CFSetAddValue(g_t_named_snap, (__bridge void *)self);
     if (set && set == g_t_layer_set) g_t_layer_named++;
     pthread_mutex_unlock(&g_t_mu);
@@ -44,7 +48,7 @@ static void h_use(id self, SEL s, id set, IMP o) {
 static void h_use_cl(id self, SEL s, id set) { h_use(self, s, set, o_use_cl); }
 static void h_use_4(id self, SEL s, id set) { h_use(self, s, set, o_use_4); }
 static void h_begin_4(id self, SEL s, id al) {   // a begin drops the buffer's sets
-    pthread_mutex_lock(&g_t_mu); CFSetRemoveValue(g_t_named, (__bridge void *)self); CFSetRemoveValue(g_t_named_snap, (__bridge void *)self); pthread_mutex_unlock(&g_t_mu);
+    pthread_mutex_lock(&g_t_mu); CFSetRemoveValue(g_t_named, (__bridge void *)self); CFSetRemoveValue(g_t_named_tmp, (__bridge void *)self); CFSetRemoveValue(g_t_named_snap, (__bridge void *)self); pthread_mutex_unlock(&g_t_mu);
     ((void (*)(id, SEL, id))o_begin_4)(self, s, al);
 }
 static void h_commit_cl(id self, SEL s) {
@@ -85,12 +89,13 @@ static void hooks(void) { @autoreleasepool {
     hook([q4 class], @selector(addResidencySet:), (IMP)h_add_4, &o_add_4);
 } }
 
-static void mark(void) { pthread_mutex_lock(&g_t_mu); memset(g_t_commits, 0, sizeof g_t_commits); memset(g_t_unnamed, 0, sizeof g_t_unnamed); g_t_layer_named = 0; pthread_mutex_unlock(&g_t_mu); }
-static void expect(const char *what, int q, uint64_t want) {   // the command buffers committed on queue q since mark(): as many as the path commits, and each named both sets
-    pthread_mutex_lock(&g_t_mu); uint64_t c = g_t_commits[q], u = g_t_unnamed[q]; pthread_mutex_unlock(&g_t_mu);
-    char name[200]; printf("%s: %llu command buffers committed on %s, %llu without the set named\n", what, (unsigned long long)c, g_t_qname[q], (unsigned long long)u);
+static void mark(void) { pthread_mutex_lock(&g_t_mu); memset(g_t_commits, 0, sizeof g_t_commits); memset(g_t_unnamed, 0, sizeof g_t_unnamed); memset(g_t_unlocked, 0, sizeof g_t_unlocked); g_t_layer_named = 0; pthread_mutex_unlock(&g_t_mu); }
+static void expect(const char *what, int q, uint64_t want) {   // the command buffers committed on queue q since mark(): as many as the path commits, and each named both sets (and for Metal 4 held g_res_commit_mu)
+    pthread_mutex_lock(&g_t_mu); uint64_t c = g_t_commits[q], u = g_t_unnamed[q], ul = g_t_unlocked[q]; pthread_mutex_unlock(&g_t_mu);
+    char name[200]; printf("%s: %llu command buffers committed on %s, %llu without the set named, %llu without g_res_commit_mu\n", what, (unsigned long long)c, g_t_qname[q], (unsigned long long)u, (unsigned long long)ul);
     snprintf(name, sizeof name, "%s: commits %llu command buffer%s on %s", what, (unsigned long long)want, want == 1 ? "" : "s", g_t_qname[q]); CHECK(name, c == want);
     snprintf(name, sizeof name, "%s: each one names the residency sets", what); CHECK(name, u == 0);
+    if (q) { snprintf(name, sizeof name, "%s: each one holds g_res_commit_mu", what); CHECK(name, ul == 0); }
 }
 static CAMetalLayer *offscreen_layer(void) {
     CAMetalLayer *l = [CAMetalLayer layer]; l.device = g_dev; l.pixelFormat = MTLPixelFormatBGRA8Unorm; l.framebufferOnly = NO; l.drawableSize = CGSizeMake(8, 8); return l;
@@ -99,11 +104,11 @@ static CAMetalLayer *offscreen_layer(void) {
 int main(void) { @autoreleasepool {
     alarm(30); setvbuf(stdout, NULL, _IONBF, 0);
     setenv("DM_PRESENT_HZ", "0", 1); setenv("DM_PRESENT_SNAP", "2", 1); setenv("DM_NVN_CUT_BUSY", "0", 1);   // a snapshot ring; every cut commits, whatever the GPU is still running
-    g_t_named = CFSetCreateMutable(NULL, 0, NULL); g_t_named_snap = CFSetCreateMutable(NULL, 0, NULL);
+    g_t_named = CFSetCreateMutable(NULL, 0, NULL); g_t_named_tmp = CFSetCreateMutable(NULL, 0, NULL); g_t_named_snap = CFSetCreateMutable(NULL, 0, NULL);
     hooks();
     mtl_init();
     printf("encode thread %s\n", rec_on() ? "on" : "off");
-    CHECK("both host residency sets made", g_res && g_snap_res);
+    CHECK("all host residency sets made", g_res && g_tmp_res && g_snap_res);
     { const char *e = getenv("DM_NVN_ENC_THREAD"); CHECK("the encode thread as DM_NVN_ENC_THREAD asks", e && rec_on() == (atoi(e) > 0)); }
     { const char *e = getenv("DM_PRESENT_QUEUE"); if (e) CHECK("the present's own queue as DM_PRESENT_QUEUE asks", !g_pq4 == !atoi(e)); }
 

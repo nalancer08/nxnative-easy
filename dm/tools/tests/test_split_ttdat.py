@@ -12,21 +12,22 @@ from dm.tools.tests.test_split_gzip import fz, ss
 import ttdat
 
 
-def archive(payload, raw=None, compact=False, kind=-13):
+def archive(payload, raw=None, compact=False, kind=-13, extra_hashes=()):
     names = b'shaders\0sample.nnx_shaders\0unrelated.bin\0'
     rows = struct.pack('>I4H', 0xffffffff, 0, 0, 0, 0)
     rows += struct.pack('>I4H', 0, 0, 0, 0, 0)
     rows += struct.pack('>I4H', 8, 1, 0, 0, 1)
     rows += struct.pack('>I4H', 27, 0, 0, 0, 2)
-    count, at = 2, 0x100
+    count, at = 2 + len(extra_hashes), 0x100
     # Records deliberately differ from name order. The name record's hint is
     # zero, so only the full-path hash can find the shader.
-    encoded = at if kind == -11 else at | (9 << 56)
+    encoded = at | (9 << 56) if kind == -13 else at
     records = struct.pack('>QIIQII', 8, 4, 4, encoded, len(payload), len(payload) if raw is None else raw)
+    records += struct.pack('>QII', 8, 4, 4) * len(extra_hashes)
     if kind == -11:
-        hashes = struct.pack('>II', 0xfd7a75d2, 0x3105ba42)
+        hashes = struct.pack(f'>{count}I', 0xfd7a75d2, 0x3105ba42, *extra_hashes)
     else:
-        hashes = struct.pack('>QQ', ttdat.name_hash('unrelated.bin'), ttdat.name_hash('shaders/sample.nnx_shaders'))
+        hashes = struct.pack(f'>{count}Q', ttdat.name_hash('unrelated.bin'), ttdat.name_hash('shaders/sample.nnx_shaders'), *extra_hashes)
     body = names + bytes(4) + rows + struct.pack('>iI', kind, count) + records + hashes
     table = struct.pack('>I8si4I', 28 + len(body), ttdat.MAGIC, kind, 2, count, 4, len(names)) + body
     off = (at + len(payload) + 255) & ~255
@@ -96,7 +97,7 @@ class Ttdat(unittest.TestCase):
             self.assertEqual(list(keys), [ss.skey(ctl, code)])
             self.assertEqual((rel, pairs, extra), ('DLC.DAT', set(), {}))
 
-    def test_layout_11_rfpk_shader_reaches_the_splitter(self):
+    def test_layout_11_and_12_rfpk_shaders_reach_the_splitter(self):
         ctl, code = fz.VS
         raw = ctl + code
         end = len(raw) & ~3
@@ -108,16 +109,25 @@ class Ttdat(unittest.TestCase):
         packed.append(0xfc + len(raw) - end)
         packed.extend(raw[end:])
         payload = struct.pack('<4sII', b'RFPK', len(packed), len(raw)) + packed
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / 'GAME.DAT'
-            path.write_bytes(archive(payload, raw=len(raw), kind=-11))
-            self.assertFalse(ttdat.needs_oodle(path))
-            jobs, taken = ss.ttdat_jobs([(str(path), path.name)])
-            self.assertEqual(taken, {str(path)})
-            self.assertEqual(len(jobs), 1)
-            rel, keys, pairs, extra = ss.scan_file(jobs[0])
-            self.assertEqual(list(keys), [ss.skey(ctl, code)])
-            self.assertEqual((rel, pairs, extra), ('GAME.DAT', set(), {}))
+        for kind in (-11, -12):
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / 'GAME.DAT'
+                path.write_bytes(archive(payload, raw=len(raw), kind=kind))
+                self.assertFalse(ttdat.needs_oodle(path))
+                jobs, taken = ss.ttdat_jobs([(str(path), path.name)])
+                self.assertEqual(taken, {str(path)})
+                self.assertEqual(len(jobs), 1)
+                rel, keys, pairs, extra = ss.scan_file(jobs[0])
+                self.assertEqual(list(keys), [ss.skey(ctl, code)])
+                self.assertEqual((rel, pairs, extra), ('GAME.DAT', set(), {}))
+
+    def test_layout_12_does_not_mask_high_offset_bits(self):
+        data = bytearray(archive(b'bytes', kind=-12))
+        off = struct.unpack_from('<I', data)[0]
+        names = struct.unpack_from('>I', data, off + 28)[0]
+        record = off + 32 + names + 4 + 48 + 8 + 16
+        data[record] = 1
+        with self.assertRaisesRegex(ValueError, 'range'): self.entries(data)
 
     def test_rfpk_overlapping_matches_and_bounds(self):
         packed = b'\xe0ABCD\x04\x00E\x80\x00\x03\xc0\x00\x00\x00\xfexy'
@@ -186,6 +196,17 @@ class Ttdat(unittest.TestCase):
     def test_missing_name_hash_does_not_select_another_record(self):
         data = bytearray(archive(b'bytes')); data[-8:] = bytes(8)
         with self.assertRaisesRegex(ValueError, 'no matching CC4 file hash'): self.entries(data)
+
+    def test_duplicate_hash_fails_only_when_a_shader_member_uses_it(self):
+        payload = b'bytes'
+        for kind in (-11, -13):
+            with self.subTest(kind=kind):
+                unrelated = ttdat.name_hash('unrelated.bin', kind)
+                shader = ttdat.name_hash('shaders/sample.nnx_shaders', kind)
+                entries = self.entries(archive(payload, kind=kind, extra_hashes=(unrelated,)))
+                self.assertEqual(entries, [('shaders/sample.nnx_shaders', 0x100, len(payload), len(payload))])
+                with self.assertRaisesRegex(ValueError, 'shared by several files'):
+                    self.entries(archive(payload, kind=kind, extra_hashes=(shader,)))
 
     def test_member_outside_data_region_is_rejected(self):
         data = bytearray(archive(b'bytes')); off = struct.unpack_from('<I', data)[0]

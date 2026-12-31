@@ -29,6 +29,27 @@ public struct PreferencesStore: Sendable {
         CFPreferencesAppSynchronize(cfDomain)
     }
 
+    /// `prewarm.upload`: whether the app contributes its prewarm list (PrewarmUpload.swift; on when unset), read at each start.
+    public var prewarmUpload: Bool {
+        get {
+            let cfDomain = domain as CFString
+            CFPreferencesAppSynchronize(cfDomain)
+            return (CFPreferencesCopyAppValue("prewarm.upload" as CFString, cfDomain) as? Bool) ?? true
+        }
+        nonmutating set {
+            let cfDomain = domain as CFString
+            CFPreferencesSetAppValue("prewarm.upload" as CFString, newValue as CFBoolean, cfDomain)
+            CFPreferencesAppSynchronize(cfDomain)
+        }
+    }
+
+    /// `prewarm.manifest.rows`: pipeline row count recorded by `PrewarmManifestUpdate` (0 when unset).
+    public var prewarmManifestRows: Int {
+        let cfDomain = domain as CFString
+        CFPreferencesAppSynchronize(cfDomain)
+        return (CFPreferencesCopyAppValue("prewarm.manifest.rows" as CFString, cfDomain) as? NSNumber)?.intValue ?? 0
+    }
+
     // MARK: - Launcher settings (`launcher.<ENV>`)
 
     /// Loads effective values for every setting in `settings`, respecting `envOverrides` (from player/bundle `env.txt`).
@@ -151,5 +172,30 @@ public struct PreferencesStore: Sendable {
             merged[k] = v
         }
         return merged
+    }
+}
+
+/// A text field of a page that stays open while the game or its settings window writes the same value: the text, and the
+/// saved value it was filled with. Text that differs from it is the player's and stays until it is saved.
+public struct SavedField: Equatable, Sendable {
+    public var text: String
+    private var saved: String
+
+    public init(_ saved: String = "") {
+        text = saved
+        self.saved = saved
+    }
+
+    public var isEdited: Bool { text != saved }
+
+    /// Shows the value saved now, unless there is text that is not saved yet.
+    public mutating func reload(_ current: String) {
+        if !isEdited { self = SavedField(current) }
+    }
+
+    /// Writes only text that was changed here, then shows the value saved now.
+    public mutating func save(to store: PreferencesStore, _ key: ReferenceWritableKeyPath<PreferencesStore, String>) {
+        if isEdited { store[keyPath: key] = text }
+        self = SavedField(store[keyPath: key])
     }
 }

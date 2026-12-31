@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 # Pack a self-contained, double-clickable Mac app of a game (the NSP script's --platform mac-app): the launcher (dm/mac/launcher.c, linked here with its settings window,
 # dm/mac/Launcher.swift, and the iOS launcher's model and rows) as CFBundleExecutable, the Mac host beside it,
-# and in Contents/Resources what the IPA carries (dm/ios/tools/build_ipa.sh): romfs.img (the RomFS image), control.nacp (the game's control data, which the host finds beside the RomFS: hle_fs.c control_read), msl/<b-chain.img | vk | gl> (the Mac shader libraries, named as in the IPA),
+# and in Contents/Resources and Contents/PlugIns what the IPA carries (dm/ios/tools/build_ipa.sh): romfs.img (the RomFS image), control.nacp (the game's control data, handed to the host as DM_CONTROL_NACP), msl/<b-chain.img | vk | gl> (the Mac shader libraries, named as in the IPA),
 # aoc/<index>/ (DLC), pso/ (an NVN game's pipeline archive made offline for this Mac's GPU, dm/gfx/tools/pso_offline.py: the launcher hands it to the host as DM_PSO_BUNDLE),
 # and dm/ (the rewritten modules and their rewriter tables, nro.tsv, the profile's shader_map.tsv / pso_manifest.tsv / c1_full.tsv / cb_extent.tsv / shader_pairs.tsv / pso_pairs.tsv, font/, env.txt,
 # launcher.json: the game's launcher settings, dm/games/settings.py, which the settings window and Mac front ends show),
 # plus AppIcon.icns from the game's icon (sips, iconutil) and the Info.plist keys the launcher reads (DMTitleID, DMRomfsMarker, DMLanguage).
-# romfs.img, msl, aoc and pso are links into the signed data bundles in Contents/PlugIns that hold them (see Data bundles below), so that a pack which changes only the host signs in a second.
+# romfs.img, msl, aoc, pso and romfs_programs sit directly in signed data bundles under Contents/PlugIns (see Data bundles below), with no symlinks in Contents/Resources, so a pack that changes only the host signs in a second and apps stay intact on SMB shares.
 # The large folders are APFS clones (cp -c) when the app is on the same APFS volume as the build, so they take no space; plain copies otherwise.
 # Signing: the new data bundles, the inner host, then the bundle (codesign --force --sign <identity>; '-' = ad-hoc), without the hardened runtime: the host maps the game's code executable, which the hardened
 # runtime refuses without entitlements, and so the app cannot be notarized. The bundle is stripped of its "._name" files first: on exFAT (an external drive for the build or the app) every
 # file's extended attributes live in such a file beside it, and codesign reads each one as a code object that is not signed, which fails the whole bundle.
 # Usage: pack_app.py <out.app> --host <dmhost> --patched <dir> --romfs <image or dir> --msl <dir> --tables <profile dir> --font <dir> --title-id <id> --name <name> [options]
-#   Reuses <out.app> while <out.app>.key matches, and otherwise each of its data bundles that still matches; writes <out.app>.partial and swaps it in at the end. Prints "step: ..." and "app: <path>[, reused (inputs unchanged)]".
+#   Reuses <out.app> while <out.app>.key matches, and otherwise each of its data bundles that still matches; writes a hidden .nxnative-<out.app>.partial beside <out.app> and swaps it in at the end. Prints "step: ..." and "app: <path>[, reused (inputs unchanged)]".
 #   A pack that fails leaves no <out.app>.key; the last one is then <out.app>.key.replaced, from which the next pack takes the data bundles of the app still in place.
 #   --key <file> keeps that record elsewhere (the NSP script: in the build folder, so the apps' folder holds only apps); a record beside the app from before moves there.
 import argparse, concurrent.futures, contextlib, ctypes, errno, hashlib, json, os, plistlib, re, shutil, stat, subprocess, sys, tempfile
@@ -25,14 +25,15 @@ import romfs as rfs
 import save_compat
 import shader_lib
 import vol_space   # the space a build may write, with what APFS frees on demand
-MODULE_FILES = ('*.patched.bin', '*.fixups.tsv', '*.gates.tsv', '*.cuts.tsv', '*.obs.tsv', '*.changed.tsv', '*.exefs.tsv', 'nro.tsv')   # what the host reads from the module folder (build_ipa.sh copies the same tables but changed.tsv: the iPhone's cheats never write code)
+MODULE_FILES = ('*.bin', '*.tr.idx', '*.fixups.tsv', '*.gates.tsv', '*.cuts.tsv', '*.obs.tsv', '*.changed.tsv', '*.exefs.tsv', 'nro.tsv')   # what the host reads from the module folder: ARM64 (*.patched.bin + tables; build_ipa.sh copies the same tables but changed.tsv: the iPhone's cheats never write code) or ARM32 (*.bin, *.tr.bin, *.tr.idx, *.fixups.tsv)
+ARM32_MODULE_EXTS = ('bin', 'tr.bin', 'tr.idx', 'fixups.tsv')   # arm32_xlate outputs required by loader.c map_image32
 MSL_FILES = ('*.metallib', '*.json', '*.tsv')   # what the host reads from msl/ (not the Mac build's .metal sources or _b_build.json); an NVN game's b-<chain> goes in as one file of them (shader_lib.py)
 # read beside DM_NVN_SHMAP; any of them may be absent (a Vulkan or GL game has no c1_full.tsv). The shader pairs are the pipeline prebuild's (nvn_mtl.m pso_prebuild): without them the
 # app makes no pulling bases, a hybrid draw has no stand-in and a new pipeline compiles on the submit thread (build_ipa.sh copies them into the IPA the same way)
 TABLES = ('shader_map.tsv', 'c1_full.tsv', 'cb_extent.tsv', 'shader_pairs.tsv', 'pso_pairs.tsv')
 MANIFEST_TABLES = ('pso_manifest.tsv.gz', 'pso_manifest.tsv')   # prefer the compressed seed list when both exist
 RUNTIME_TABLES = ('game.tsv', 'shader_facts.tsv', 'bf_want.tsv')
-PSO_FILES = ('*.mtl4a', '*-prewarm-*.keys', 'prebuilt.tsv', 'rest_pairs.tsv', 'archive.tsv', 'prewarm.tsv')   # what the app takes of pso_offline.py's output folder
+PSO_FILES = ('*.mtl4a', '*.keys', 'prebuilt.tsv', 'rest_pairs.tsv', 'archive.tsv', 'prewarm.tsv')   # what the app takes of pso_offline.py's output folder
 EXE = 'nxnative'   # the launcher's file name (Contents/MacOS/nxnative)
 ICON_SIZES = (16, 32, 128, 256, 512)
 DETRITUS = ('.DS_Store',)   # Finder leftovers beside the AppleDouble "._name" files, see detritus() and strip_detritus()
@@ -109,19 +110,20 @@ def swift_sources():   # the settings window, with shared settings and services
 
 def build_launcher(out, minos, clang, swiftc, sdk):   # launcher.c's main, the host's cloud-save / session-event code and LAN discovery, linked by swiftc with the settings window (no Swift main: -parse-as-library)
     units = [src for src in launcher_sources() if src.suffix in ('.c', '.m')]
-    with tempfile.TemporaryDirectory(dir=out.parents[3]) as t:
+    with tempfile.TemporaryDirectory(dir=out.parents[3], prefix='.nxnative-') as t:
         objs = [Path(t) / f'{src.stem}.o' for src in units]
         for obj, src in zip(objs, units):
             extra = ['-fobjc-arc', '-fobjc-arc-exceptions', '-Wno-deprecated-declarations'] if src.suffix == '.m' else []
-            run([clang, '-isysroot', sdk, '-arch', 'arm64', f'-mmacosx-version-min={minos}', '-O2', '-Wall', *extra, '-I', HERE.parent / 'host', '-c', '-o', obj, src])
+            run([clang, '-isysroot', sdk, '-arch', 'arm64', f'-mmacosx-version-min={minos}', '-O2', '-Wall', '-DDM_MAC_LAUNCHER', *extra, '-I', HERE.parent / 'host', '-c', '-o', obj, src])
         run([swiftc, '-sdk', sdk, '-target', f'arm64-apple-macos{minos}', '-O', '-swift-version', '5', '-parse-as-library', '-module-cache-path', Path(t) / 'module-cache',
              '-o', out, *swift_sources(), *objs, '-framework', 'CoreFoundation', '-framework', 'Foundation', '-framework', 'AppKit', '-framework', 'SwiftUI', '-framework', 'AVFAudio', '-framework', 'CoreAudio', '-framework', 'Network'])
 
 
-def icon_png(jpg, size, png):
-    """One size of the app icon, by sips. An icon it cannot convert stops the pack naming that icon, with sips' first message line. sips exits 0 without writing anything for a
-    file it does not take as an image (an empty one), so its output is checked too: iconutil would fail next, on the temporary iconset, naming neither the icon nor sips"""
-    try: r = subprocess.run(['sips', '-s', 'format', 'png', '-z', str(size), str(size), str(jpg), '--out', str(png)], capture_output=True, text=True)
+def icon_png(jpg, png, *ops, src=None):
+    """A step of the app icon, by sips: the icon, or src (an earlier step's PNG), as a PNG after ops (-c h w crops to the centre, -z h w scales). An icon it cannot convert
+    stops the pack naming that icon, with sips' first message line. sips exits 0 without writing anything for a file it does not take as an image (an empty one), so its
+    output is checked too: iconutil would fail next, on the temporary iconset, naming neither the icon nor sips"""
+    try: r = subprocess.run(['sips', '-s', 'format', 'png', *map(str, ops), str(src or jpg), '--out', str(png)], capture_output=True, text=True)
     except OSError as e: said = str(e)
     else:
         if not r.returncode and png.is_file() and png.stat().st_size > 0: return
@@ -129,12 +131,22 @@ def icon_png(jpg, size, png):
     raise SystemExit(f'sips: cannot convert the icon {jpg} ({said}): --icon (the NSP script\'s --icon / ICON) names another image, a JPEG or PNG')
 
 
-def make_icns(jpg, out):   # the game's icon (256x256 JPEG) at every size an .icns holds
+def make_icns(jpg, out):   # the icon at every size an .icns holds: the game's own (a 256x256 JPEG) or any image --icon gives, such as a front end's cover for a dump (box
+    # art is taller than wide), cut to its centre square first when not square: sips -z alone stretches it, and sips applies -z before -c in one call. Converting to full.png
+    # first keeps bad-icon errors in icon_png naming jpg.
     with tempfile.TemporaryDirectory(dir=out.parent) as t:
         s = Path(t) / 'AppIcon.iconset'; s.mkdir()
+        full = Path(t) / 'full.png'; icon_png(jpg, full)
+        dims = [int(v) for v in re.findall(r'pixel(?:Width|Height): (\d+)', run(['sips', '-g', 'pixelWidth', '-g', 'pixelHeight', full]))]
+        if len(dims) == 2 and dims[0] != dims[1] and min(dims) > 0:
+            side = min(dims)
+            src = Path(t) / 'square.png'
+            icon_png(jpg, src, '-c', side, side, src=full)
+        else:
+            src = full
         for n in ICON_SIZES:
             for k, suffix in ((1, ''), (2, '@2x')):
-                icon_png(jpg, n * k, s / f'icon_{n}x{n}{suffix}.png')
+                icon_png(jpg, s / f'icon_{n}x{n}{suffix}.png', '-z', n * k, n * k, src=src)
         run(['iconutil', '-c', 'icns', s, '-o', out])
 
 
@@ -146,7 +158,9 @@ def info_plist(a, minos, icon):
          'NSBluetoothAlwaysUsageDescription': 'Connect Switch 2 Joy-Con and Pro Controllers over Bluetooth.',
          'NSLocalNetworkUsageDescription': 'Finds other players on this Wi-Fi for local play.',
          'NSBonjourServices': ['_http._tcp'],   # lan_discovery.m: HTTP discovery on Wi-Fi (dm_lan_peers.h)
-         'LSApplicationCategoryType': a.category or 'public.app-category.games', 'LSSupportsGameMode': False, 'DMTitleID': a.title_id.upper(), 'DMRomfsMarker': a.marker or '', 'DMLanguage': a.lang or 'en-US', 'DMEasySaveContinuity': 2}
+         'LSApplicationCategoryType': a.category or 'public.app-category.games', 'LSSupportsGameMode': False, 'DMTitleID': a.title_id.upper(), 'DMRomfsMarker': a.marker or '', 'DMLanguage': a.lang or 'en-US', 'DMEasySaveContinuity': 2,
+         # the launcher's commands for a front end (launcher.c; docs/frontends.md): an app without the key starts the game whatever it is given, so a front end asks only an app that lists one
+         'DMLauncherCommands': ['update-prewarm']}
     if icon: p['CFBundleIconFile'] = 'AppIcon'
     if getattr(a, 'prewarm_upload_url', None) and Path(a.msl).name not in ('vk', 'gl'):
         p['DMPrewarmUploadURL'] = a.prewarm_upload_url
@@ -157,12 +171,14 @@ def info_plist(a, minos, icon):
     return p
 
 
-def source_commit():   # DMCommit: the checkout that packed the app (scripts/bug_report.py reads it), short hash, +dirty with uncommitted changes to tracked files; None outside a checkout
+def source_commit():   # DMCommit: the checkout that packed the app (scripts/bug_report.py reads it), short hash, +dirty with uncommitted changes to tracked files; falls back to .nxnative-commit in bundled GUI payloads
     repo = HERE.parent.parent
     try:
         head = subprocess.run(['git', '-C', repo, 'rev-parse', '--short=12', 'HEAD'], capture_output=True, text=True, check=True).stdout.strip()
         dirty = subprocess.run(['git', '-C', repo, 'status', '--porcelain', '--untracked-files=no'], capture_output=True, text=True, check=True).stdout.strip()
-    except (OSError, subprocess.CalledProcessError): return None
+    except (OSError, subprocess.CalledProcessError):
+        stamp = repo / '.nxnative-commit'
+        return stamp.read_text(encoding='utf-8').strip() or None if stamp.is_file() else None
     return head + ('+dirty' if dirty else '') if head else None
 
 
@@ -194,8 +210,8 @@ def sign(app, identity, codesign, nested=()):   # the new data bundles and the i
 
 
 # Data bundles: the game's large files, RomFS (24 GB for Ocarina of Time), shader libraries, pipeline archive and DLC, each in a code bundle of its own in Contents/PlugIns
-# (<name>.bundle: an Info.plist and the files in Contents/Resources, no executable), with a symbolic link at their usual place in Contents/Resources, so the launcher and the host read
-# the same paths. The app's signature seals a nested bundle by its code directory hash alone and does not read its files again, so a pack that changes only the host (the usual one)
+# (<name>.bundle: an Info.plist and the files in Contents/Resources, no executable), read directly by the launcher, programs.tsv and bug_report.py (no symlinks in Contents/Resources,
+# which macOS SMB can expose as 1,067-byte XSym files). The app's signature seals a nested bundle by its code directory hash alone and does not read its files again, so a pack that changes only the host (the usual one)
 # signs in about a second instead of reading every byte of the game again: on a USB SSD codesign read 38 GB at about 80 MB/s, 7-8 minutes a pack (M1 Pro, Ocarina of Time, PR #2673).
 # A bundle of the app being replaced is cloned with its signature when the last pack made it from the same inputs and its files are as that pack left them (both recorded in
 # <out.app>.key): the app's seal holds the bundle by its code hash only, so a file changed in it since would go into the new app unseen (codesign --verify --deep finds it, by reading it
@@ -344,11 +360,27 @@ def selected_inputs(a):
         p = getattr(a, name)
         if p and not (rfs.Path(p).is_dir() if name == 'romfs' else shader_lib.exists(p) if name == 'msl' else Path(p).is_dir()): raise SystemExit(f'no {name} directory at {p}')
     if a.marker and not (rfs.Path(a.romfs) / a.marker).exists(): raise SystemExit(f'no RomFS at {a.romfs} (missing {a.marker})')
-    mods = sorted({p for pat in MODULE_FILES for p in Path(a.patched).glob(pat) if not detritus(p.name)})
-    if not any(p.name.endswith('.patched.bin') for p in mods): raise SystemExit(f'no rewritten module in {a.patched}')
-    for p in mods:
-        if p.name.endswith('.patched.bin') and not p.with_name(p.name.removesuffix('.patched.bin') + '.fixups.tsv').is_file():
+    patched = Path(a.patched)
+    mods = sorted({p for pat in MODULE_FILES for p in patched.glob(pat) if not detritus(p.name)})
+    arm64 = [p for p in mods if p.name.endswith('.patched.bin')]
+    arm32 = sorted({
+        p.name.removesuffix('.tr.bin') if p.name.endswith('.tr.bin') else
+        p.name.removesuffix('.tr.idx') if p.name.endswith('.tr.idx') else
+        p.name.removesuffix('.bin')
+        for p in mods if p.name.endswith(('.tr.bin', '.tr.idx')) or (p.name.endswith('.bin') and not p.name.endswith('.patched.bin'))
+    } | {
+        p.name.removesuffix('.fixups.tsv')
+        for p in mods if p.name.endswith('.fixups.tsv') and p.is_file() and re.search(rb'^# ARCH\s+(?:0x)?32\b', p.read_bytes(), re.M)
+    })
+    if not arm64 and not arm32: raise SystemExit(f'no rewritten module in {a.patched}')
+    if arm64 and arm32: raise SystemExit(f'mixed ARM64 and ARM32 modules in {a.patched}')
+    for p in arm64:
+        if not p.with_name(p.name.removesuffix('.patched.bin') + '.fixups.tsv').is_file():
             raise SystemExit(f'no rewriter fixups for {p}')
+    for stem in arm32:
+        missing = [f'{stem}.{ext}' for ext in ARM32_MODULE_EXTS if not (patched / f'{stem}.{ext}').is_file()]
+        if missing:
+            raise SystemExit(f'incomplete translated module {stem} in {a.patched} (missing {", ".join(missing)})')
     msls = msl_inputs(a.msl) if a.msl else []
     if a.msl and not msls: raise SystemExit(f'no shader libraries at {a.msl}')
     pso = sorted({p for pat in PSO_FILES for p in Path(a.pso).glob(pat) if not detritus(p.name)}) if a.pso else []
@@ -360,10 +392,20 @@ def selected_inputs(a):
     pairs = Path(a.pso_pairs) if a.pso_pairs and not any(p.name == 'pso_pairs.tsv' for p in tables) else None
     fonts = sorted(p for p in Path(a.font).glob('*.ttf') if not detritus(p.name))
     files = [Path(a.host)] + mods + msls + pso + tables + fonts + ([pairs] if pairs else [])
+    host_profile = Path(a.host).with_name('game_profile.tsv')
+    if host_profile.is_file(): files.append(host_profile)
     files += [Path(p) for p in (a.env_file, a.settings, a.icon, a.control_nacp) if p]
     for p in files:
         if not p.is_file(): raise SystemExit(f'no input file at {p}')
     return mods, msls, pso, tables, pairs, fonts, files
+
+
+def staging_path(out, suffix='.partial'):
+    """Hidden path beside out for in-progress staging (.partial) or non-APFS swap backup (.old).
+    A leading dot keeps macOS Dock's ECDirectory (NSDirectoryEnumerationSkipsHiddenFiles) from caching the staging inode as a plain folder before replace_app renames or swaps it
+    to <name>.app (Dock's -[ECDirectoryFile _updateFromFile:] omits its isDirectory/isPackage/isApplication flags on rename, leaving Applications stack clicks opening Contents/).
+    The '.nxnative-' prefix avoids AppleDouble '._*' names when an app name starts with '_'."""
+    return out.with_name(f'.nxnative-{out.name}{suffix}')
 
 
 def replace_app(tmp, out):
@@ -383,8 +425,8 @@ def replace_app(tmp, out):
 def swap_by_moves(tmp, out):
     """The state RENAME_SWAP leaves, made with plain renames in out's folder: the new app at out and the old one at tmp. The old app moves aside, the new one moves in, and the old one
     takes tmp's place. A step that fails undoes the ones before it, so out is the old app again (or still) and tmp the new one. Unlike the swap this is not atomic: a process killed between
-    the first two renames leaves no app at out and the old one at <out>.old, a fixed name (as <out>.partial is) so that the next replacement clears what was left there."""
-    aside = out.with_name(out.name + '.old')
+    the first two renames leaves no app at out and the old one at staging_path(out, '.old'), a fixed hidden name (as staging_path(out) is) so that the next replacement clears what was left there."""
+    aside = staging_path(out, '.old')
     shutil.rmtree(aside, ignore_errors=True)
     out.rename(aside)
     try:
@@ -426,12 +468,13 @@ def runtime_sources():
     sys.path.insert(0, str(tools))
     import dmsh_chain
     files = {(gfx / name).resolve() for name in dmsh_chain.FILES}
+    files.update(p.resolve() for p in dmsh_chain.xlate_source_files(gfx))
     files.update(tools.glob('dmsh_*.py'))
     files.update(tools / name for name in ('shader_regressions.py', 'tool_lock.py', 'uepak.py',
                                            'spirv_cross_bin/spirv-cross', 'spirv_cross_bin/LICENSE',
-                                           'dmsh_xlate_bin/dmsh_xlate'))
+                                           'dmsh_xlate_bin/dmsh_xlate', 'dmsh_xlate_bin/THIRD-PARTY-NOTICES.txt'))
     files.update(p for p in (tools / 'spirv_cross_bin/LICENSES').iterdir() if p.is_file())
-    files.update(HERE.parent / 'tools' / name for name in ('aes.py', 'nso_syms.py', 'romfs.py', 'romfs_image.py',
+    files.update(HERE.parent / 'tools' / name for name in ('aes.py', 'nso.py', 'nso_syms.py', 'romfs.py', 'romfs_image.py',
                                                           'shader_cache.py', 'shader_lib.py'))
     files.update(HERE.parent / 'games' / name for name in ('game.py', 'profile_guess.py'))
     files.add(HERE.parent / 'third_party/ryujinx/LICENSE.txt')
@@ -475,6 +518,10 @@ def pack(a):
         a = argparse.Namespace(**vars(a))
         for name in ('out', 'host', 'patched', 'romfs', 'msl', 'tables', 'font', 'aoc', 'pso', 'pso_pairs', 'env_file', 'settings', 'icon', 'html', 'control_nacp'):
             if getattr(a, name): setattr(a, name, str(Path(getattr(a, name)).resolve()))
+        romfs_overlays = [str(Path(d).resolve()) for d in (getattr(a, 'romfs_overlay', None) or []) if d]
+        for d in romfs_overlays:
+            if not Path(d).is_dir(): raise SystemExit(f'no such RomFS overlay folder: {d}')
+        if romfs_overlays or hasattr(a, 'romfs_overlay'): a.romfs_overlay = romfs_overlays or None
         mods, msls, pso, tables, pairs, fonts, files = selected_inputs(a)
         gls = supplemental_gl(a.msl, a.tables)
         files += gls
@@ -517,7 +564,7 @@ def pack(a):
         commit = source_commit()   # The reuse key and Info.plist name the same checkout snapshot.
         # where the record is kept (--key) is not an input of the app
         inputs = {'options': {k: v for k, v in vars(a).items() if k != 'key'}, 'source_commit': commit, 'files': [as_packed(file_row(p, True), last.get(str(p)), moved) if p in large else file_row(p) for p in files + sources],
-                  'trees': [(p, romfs_rows if p == a.romfs else inventory(Path(p))) for p in (a.romfs, a.aoc, a.html, str(Path(a.romfs).parent / PROGRAM_ROMFS), *(str(x[1]) for x in programs), *(str(x[3]) for x in programs)) if p and Path(p).exists()],
+                  'trees': [(p, romfs_rows if p == a.romfs else inventory(Path(p))) for p in (a.romfs, a.aoc, a.html, str(Path(a.romfs).parent / PROGRAM_ROMFS), *romfs_overlays, *(str(x[1]) for x in programs), *(str(x[3]) for x in programs)) if p and Path(p).exists()],
                   'runtime_python': inventory(runtime_python) if runtime_python else None,
                   'tools': [[str(c), c.stat().st_mode, c.stat().st_size, c.stat().st_mtime_ns, c.stat().st_ctime_ns, run([c, '--version']).strip()] for c in (clang, swiftc)] + [
                             str(sdk), run(['xcrun', '--sdk', 'macosx', '--show-sdk-version']).strip(),
@@ -536,114 +583,143 @@ def pack(a):
         raise
     aside(); key_file.unlink(missing_ok=True)
     if previous is None: previous = left
-    tmp = out.with_name(out.name + '.partial')
+    tmp = staging_path(out)
     shutil.rmtree(tmp, ignore_errors=True)
-    c = tmp / 'Contents'; mac, res = c / 'MacOS', c / 'Resources'; dm = res / 'dm'
-    for d in (mac, dm / 'font'): d.mkdir(parents=True)
-    romfs, msl, aoc = Path(a.romfs), Path(a.msl), Path(a.aoc) if a.aoc else None
-    # each source is probed on its own, as they may lie on different volumes; cp -c copies what it cannot clone, so a probe decides only the free-space check and the step line
-    sib = romfs.parent / PROGRAM_ROMFS   # the RomFS of the application's other programs, beside this one's where the host mounts them by program index (hle_fs.c; scripts/pack_nup.py)
-    trees, lists = {'romfs': romfs, 'aoc': aoc, 'programs': sib if sib.is_dir() else None}, {'mods': mods, 'msl': msls, 'gl': gls, 'pso': pso}
-    clone = {k: bool(d) and can_clone(d, res) for k, d in trees.items()} | {k: bool(ps) and can_clone(ps[0], res) for k, ps in lists.items()}
-    if is_chain_library(msl): clone['msl'] = False   # copy_msl writes it, which the free-space check below counts
-    need = sum(tree_bytes(d) for k, d in trees.items() if d and not clone[k]) + sum(p.stat().st_size for k, ps in lists.items() if not clone[k] for p in ps)
-    if need:
-        free = vol_space.free_bytes(res)
-        if need + (1 << 30) > free: raise SystemExit(f'the app needs {need / 2**30:.1f} GB on the volume of {out.parent} (no APFS clones from the build there) and {free / 2**30:.1f} GB are free')
-    icon = bool(a.icon)
-    if icon: step('icon'); make_icns(a.icon, res / 'AppIcon.icns')   # convert before compiling the launcher or copying multi-GB game files so an unreadable icon fails at once
-    step(f'launcher and host ({"clones" if clone["romfs"] else "copies"} of the game files)')
-    build_launcher(mac / EXE, minos, clang, swiftc, sdk)
-    shutil.copy(a.host, mac / 'dmhost')   # data and mode, not the build's extended attributes (copy2 would carry them into the app)
-
-    step('save continuity content identity')
-    save_programs=[(n,pmods[0].parent,prom) for n,prom,_,_,pmods,_,_,_ in programs]
-    (dm / 'save-compat.json').write_text(json.dumps(save_compat.manifest(a.title_id, a.version or '1.0', a.patched, a.romfs, a.aoc, save_programs), sort_keys=True) + '\n')
-    copy(mods, dm, clone['mods'])
-    if tables: copy(tables, dm, False)
-    if runtime:
-        step('bundled NVN shader compiler')
-        copy_runtime(runtime_python, runtime, res / 'nvn-compiler')
-    if pairs: shutil.copyfile(pairs, dm / 'pso_pairs.tsv')   # the split's copy, for a profile without the table
-    if fonts: copy(fonts, dm / 'font', False)
-    if a.env_file: shutil.copyfile(a.env_file, dm / 'env.txt')
-    if a.settings: shutil.copyfile(a.settings, dm / 'launcher.json')
-    if a.control_nacp: shutil.copyfile(a.control_nacp, res / 'control.nacp')
-    msl_dst = res / 'msl' / (a.msl_name or shader_lib.name_of(msl))
-    old_app = out if out.is_dir() else None
-    took = {f[0]: f[1:] for f in inputs['files']}   # what the app's key took of each selected file
-    common = [DATA_FORMAT, a.sign, str(codesign), digest(codesign), a.bundle_id or a.title_id]
-    data, fresh = {}, []   # each data bundle's key, for <out.app>.key; the bundles filled in this pack, signed below
-    def place(name, top, label, inputs, fill):   # one item's files: into its data bundle (made, or cloned from the old app), linked at Resources/<top>
-        b = data_bundle(c, name); link = res / top
-        data[name] = hashlib.sha256(json.dumps(common + [name, top, inputs], sort_keys=True).encode()).hexdigest()
-        if data_reused(old_app, previous, name, data[name], b): step(f'{label} (reused, signed)')
-        else:
-            step(label); data_shell(b, name, a.bundle_id or f'org.nxnative.{a.title_id.lower()}'); (b / 'Contents/Resources' / top).parent.mkdir(parents=True, exist_ok=True)
-            fill(b / 'Contents/Resources' / top); fresh.append(b)
-        link.parent.mkdir(parents=True, exist_ok=True); link.symlink_to(os.path.relpath(b / 'Contents/Resources' / top, link.parent))
-    image = msls[0] if is_chain_library(msl) and len(msls) == 1 and msls[0].suffix == '.img' else None   # an NVN game's library as one file: the app's is another file, cut from it
-    read = {}   # its SHA-256, for the record (as_packed): read on a thread of its own while the app's file is written
-    def fill_msl(d):   # the libraries of every program: msl/<library>, msl/p<N>/<library>
-        with concurrent.futures.ThreadPoolExecutor(1) as pool:
-            whole = pool.submit(digest, image) if image else None
-            d.mkdir(parents=True)
-            if msls: copy_msl(msl, msls, d / msl_dst.name, clone['msl'])
-            if whole: read[str(image)] = whole.result()
-        if gls: copy_msl(gls[0].parent, gls, d / 'gl', clone['gl'])
-        for n, _, pmsl, _, _, pmsls, _, pgls in programs:
-            program_dir = d / f'p{n}'
-            program_dir.mkdir()
-            if pmsls: copy_msl(pmsl, pmsls, program_dir / shader_lib.name_of(pmsl), can_clone(pmsls[0], res))
-            if pgls: copy_msl(pgls[0].parent, pgls, program_dir / 'gl', can_clone(pgls[0], res))
-    lib_code = [digest(Path(shader_lib.__file__)), digest(Path(rfs.__file__))]   # what writes a chain library's one file
-    program_lib_keys = [(n, shader_lib.name_of(pmsl), [took[str(p)] for p in pmsls + pgls]) for n, _, pmsl, _, _, pmsls, _, pgls in programs]
-    place('ShaderLibraries', 'msl', 'shader libraries', [lib_code, msl_dst.name, [took[str(p)] for p in msls + gls], program_lib_keys], fill_msl)
-    if aoc: place('AddOnContent', 'aoc', 'add-on content', inventory(aoc), lambda d: copy([aoc], d, clone['aoc']))
-    if pso: place('PipelineArchive', 'pso', 'pipeline archive', [took[str(p)] for p in pso], lambda d: (d.mkdir(parents=True), copy(pso, d, clone['pso'])))
-    rtop = 'romfs.img' if romfs.is_file() else 'romfs'
-    place('GameData', rtop, 'game files', romfs_rows, lambda d: copy([romfs], d, clone['romfs']))
-    if a.html and Path(a.html).is_dir(): copy([Path(a.html)], res / 'html', False)   # the offline pages, beside the RomFS where the host looks for them (hle_web.c)
-    if trees['programs']: place('GameDataPrograms', PROGRAM_ROMFS, 'other programs\' game files', inventory(sib), lambda d: copy([sib], d, clone['programs']))
-    # The other programs: p<N>/ (RomFS in the data bundle GameData<N>, offline pages), msl/p<N>/<library> (in ShaderLibraries), dm/p<N>/ (modules, tables), and the table of them all, which the
-    # launcher makes DM_PROGRAMS (launcher.c, hle_oe.c): @R@ Resources, @C@ Contents, @S@ the app's Application Support folder
-    if programs:
-        rows = ['# The programs of this game (dm/mac/pack_app.py; hle_oe.c DM_PROGRAMS)',
-                '\t'.join(['0', 'exe=@C@/MacOS/dmhost', 'arg=@R@/dm', 'cwd=@S@', f'DM_ROMFS=@R@/{rtop}', 'DM_MSL_DIR=@R@/msl'] + (['DM_NVN_SHMAP=@R@/dm/shader_map.tsv'] if (dm / 'shader_map.tsv').is_file() else []) + (['DM_PSO_BUNDLE=@R@/pso'] if pso else []))]
-        for n, prom, pmsl, phtml, pmods, _, ptables, _ in programs:
-            pdm, ptop = dm / f'p{n}', f'p{n}/{"romfs.img" if prom.is_file() else "romfs"}'
-            pdm.mkdir(parents=True); copy(pmods, pdm, can_clone(pmods[0], res)); copy(ptables, pdm, False)
-            place(f'GameData{n}', ptop, f'program {n} game files', inventory(prom), lambda d, prom=prom: copy([prom], d, can_clone(prom, res)))
-            if phtml.is_dir(): copy([phtml], res / f'p{n}/html', False)
-            rows.append('\t'.join([n, 'exe=@C@/MacOS/dmhost', f'arg=@R@/dm/p{n}', 'cwd=@S@', f'DM_ROMFS=@R@/{ptop}', f'DM_MSL_DIR=@R@/msl/p{n}'] + ([f'DM_NVN_SHMAP=@R@/dm/p{n}/shader_map.tsv'] if (pdm / 'shader_map.tsv').is_file() else []) + [f'DM_PROGRAM={n}']))
-        (dm / 'programs.tsv').write_text('\n'.join(rows) + '\n')
-    info = info_plist(a, minos, icon)
-    info['DMModuleFiles'] = [p.name for p in mods]
-    if nso_syms.audio_input_capable(mods + [module for program in programs for module in program[4]]):
-        info['NSMicrophoneUsageDescription'] = f'{a.name} uses the microphone for in-game audio input.'
-    if commit: info['DMCommit'] = commit
-    if msl_dst.name.startswith('b-'): info['DMChain'] = msl_dst.name[2:]   # the library chain the app carries (a Vulkan or GL game's vk / gl has none)
-    (c / 'Info.plist').write_bytes(plistlib.dumps(info))
-    (c / 'PkgInfo').write_text('APPL????')
-    step(f'signing ({"ad-hoc" if a.sign == "-" else a.sign})'); sign(tmp, a.sign, codesign, fresh)   # a new data bundle is read whole once; the app's signature then takes its hash
-    had_old = out.exists()
-    replace_app(tmp, out)
-    # The large inputs as the keys took them, each with the SHA-256 of its bytes where one is known (as_packed): the app's copy's for a clone (the RomFS image, the pipeline
-    # archive's files), the library image's read above, or kept from the last record when its bundle was cloned
-    sealed, sources = seals(out), {}
-    def note(path, row, sha):
-        if sha: sources[str(path)] = {'row': row, 'ctime': moved.get(str(path), row[4]), 'sha256': sha}
-    bundled = lambda name, rel: sealed.get(str(data_bundle(Path('Contents'), name) / 'Contents/Resources' / rel))
-    if romfs.is_file(): note(romfs, [str(romfs), *romfs_rows[0][1:]], bundled('GameData', rtop))
-    for f in pso: note(f, [str(f), *took[str(f)]], bundled('PipelineArchive', f'pso/{f.name}'))
-    if image: note(image, [str(image), *took[str(image)]], read.get(str(image)) or (last.get(str(image)) or {}).get('sha256'))
-    try: write_key(key_file, {'inputs': key, 'data': data, 'app': inventory(out), 'seals': sealed, 'sources': sources})
+    replaced = False
+    try:
+        c = tmp / 'Contents'; mac, res = c / 'MacOS', c / 'Resources'; dm = res / 'dm'
+        for d in (mac, dm / 'font'): d.mkdir(parents=True)
+        romfs, msl, aoc = Path(a.romfs), Path(a.msl), Path(a.aoc) if a.aoc else None
+        # each source is probed on its own, as they may lie on different volumes; cp -c copies what it cannot clone, so a probe decides only the free-space check and the step line
+        sib = romfs.parent / PROGRAM_ROMFS   # the RomFS of the application's other programs, beside this one's where the host mounts them by program index (hle_fs.c; scripts/pack_nup.py)
+        trees, lists = {'romfs': romfs, 'aoc': aoc, 'programs': sib if sib.is_dir() else None}, {'mods': mods, 'msl': msls, 'gl': gls, 'pso': pso}
+        clone = {k: bool(d) and can_clone(d, res) for k, d in trees.items()} | {k: bool(ps) and can_clone(ps[0], res) for k, ps in lists.items()}
+        if is_chain_library(msl): clone['msl'] = False   # copy_msl writes it, which the free-space check below counts
+        overlay_dirs = [Path(d) for d in romfs_overlays]
+        overlay_clone = [can_clone(d, res) for d in overlay_dirs]
+        need = (sum(tree_bytes(d) for k, d in trees.items() if d and not clone[k])
+                + sum(tree_bytes(d) for d, cl in zip(overlay_dirs, overlay_clone) if not cl)
+                + sum(p.stat().st_size for k, ps in lists.items() if not clone[k] for p in ps))
+        if need:
+            free = vol_space.free_bytes(res)
+            if need + (1 << 30) > free: raise SystemExit(f'the app needs {need / 2**30:.1f} GB on the volume of {out.parent} (no APFS clones from the build there) and {free / 2**30:.1f} GB are free')
+        icon = bool(a.icon)
+        if icon: step('icon'); make_icns(a.icon, res / 'AppIcon.icns')   # convert before compiling the launcher or copying multi-GB game files so an unreadable icon fails at once
+        step(f'launcher and host ({"clones" if clone["romfs"] else "copies"} of the game files)')
+        build_launcher(mac / EXE, minos, clang, swiftc, sdk)
+        shutil.copy(a.host, mac / 'dmhost')   # data and mode, not the build's extended attributes (copy2 would carry them into the app)
+        host_profile = Path(a.host).with_name('game_profile.tsv')
+        if host_profile.is_file(): shutil.copyfile(host_profile, res / 'game_profile.tsv')
+        step('save continuity content identity')
+        save_programs = [(n, pmods[0].parent, prom) for n, prom, _, _, pmods, _, _, _ in programs]
+        (dm / 'save-compat.json').write_text(json.dumps(save_compat.manifest(a.title_id, a.version or '1.0', a.patched, a.romfs, a.aoc, save_programs), sort_keys=True) + '\n')
+        copy(mods, dm, clone['mods'])
+        if tables: copy(tables, dm, False)
+        if runtime:
+            step('bundled NVN shader compiler')
+            copy_runtime(runtime_python, runtime, res / 'nvn-compiler')
+        if pairs: shutil.copyfile(pairs, dm / 'pso_pairs.tsv')   # the split's copy, for a profile without the table
+        if fonts: copy(fonts, dm / 'font', False)
+        if a.env_file: shutil.copyfile(a.env_file, dm / 'env.txt')
+        if a.settings: shutil.copyfile(a.settings, dm / 'launcher.json')
+        if a.control_nacp: shutil.copyfile(a.control_nacp, res / 'control.nacp')
+        msl_name = a.msl_name or shader_lib.name_of(msl)
+        old_app = out if out.is_dir() else None
+        took = {f[0]: f[1:] for f in inputs['files']}   # what the app's key took of each selected file
+        common = [DATA_FORMAT, a.sign, str(codesign), digest(codesign), a.bundle_id or a.title_id]
+        data, fresh = {}, []   # each data bundle's key, for <out.app>.key; the bundles filled in this pack, signed below
+        def place(name, top, label, inputs, fill):   # one item's files: into its data bundle (made, or cloned from the old app)
+            b = data_bundle(c, name)
+            data[name] = hashlib.sha256(json.dumps(common + [name, top, inputs], sort_keys=True).encode()).hexdigest()
+            if data_reused(old_app, previous, name, data[name], b): step(f'{label} (reused, signed)')
+            else:
+                step(label); data_shell(b, name, a.bundle_id or f'org.nxnative.{a.title_id.lower()}'); (b / 'Contents/Resources' / top).parent.mkdir(parents=True, exist_ok=True)
+                fill(b / 'Contents/Resources' / top); fresh.append(b)
+        image = msls[0] if is_chain_library(msl) and len(msls) == 1 and msls[0].suffix == '.img' else None   # an NVN game's library as one file: the app's is another file, cut from it
+        read = {}   # its SHA-256, for the record (as_packed): read on a thread of its own while the app's file is written
+        def fill_msl(d):   # the libraries of every program: msl/<library>, msl/p<N>/<library>
+            with concurrent.futures.ThreadPoolExecutor(1) as pool:
+                whole = pool.submit(digest, image) if image else None
+                d.mkdir(parents=True)
+                if msls: copy_msl(msl, msls, d / msl_name, clone['msl'])
+                if whole: read[str(image)] = whole.result()
+            if gls: copy_msl(gls[0].parent, gls, d / 'gl', clone['gl'])
+            for n, _, pmsl, _, _, pmsls, _, pgls in programs:
+                program_dir = d / f'p{n}'
+                program_dir.mkdir()
+                if pmsls: copy_msl(pmsl, pmsls, program_dir / shader_lib.name_of(pmsl), can_clone(pmsls[0], res))
+                if pgls: copy_msl(pgls[0].parent, pgls, program_dir / 'gl', can_clone(pgls[0], res))
+        lib_code = [digest(Path(shader_lib.__file__)), digest(Path(rfs.__file__))]   # what writes a chain library's one file
+        program_lib_keys = [(n, shader_lib.name_of(pmsl), [took[str(p)] for p in pmsls + pgls]) for n, _, pmsl, _, _, pmsls, _, pgls in programs]
+        place('ShaderLibraries', 'msl', 'shader libraries', [lib_code, msl_name, [took[str(p)] for p in msls + gls], program_lib_keys], fill_msl)
+        if aoc: place('AddOnContent', 'aoc', 'add-on content', inventory(aoc), lambda d: copy([aoc], d, clone['aoc']))
+        if overlay_dirs:
+            def fill_mods(d):
+                d.mkdir(parents=True)
+                for idx, (src, cl) in enumerate(zip(overlay_dirs, overlay_clone)):
+                    copy([src], d / f'{idx:03d}', cl)
+            place('Mods', 'mods', 'mod folders', [(i, inventory(d)) for i, d in enumerate(overlay_dirs)], fill_mods)
+        if pso: place('PipelineArchive', 'pso', 'pipeline archive', [took[str(p)] for p in pso], lambda d: (d.mkdir(parents=True), copy(pso, d, clone['pso'])))
+        rtop = 'romfs.img' if romfs.is_file() else 'romfs'
+        place('GameData', rtop, 'game files', romfs_rows, lambda d: copy([romfs], d, clone['romfs']))
+        has_html = bool(a.html and Path(a.html).is_dir())
+        if has_html: copy([Path(a.html)], res / 'html', False)   # the offline pages (passed as DM_HTML by the launcher and programs.tsv)
+        if trees['programs']: place('GameDataPrograms', PROGRAM_ROMFS, 'other programs\' game files', inventory(sib), lambda d: copy([sib], d, clone['programs']))
+        # The other programs: p<N>/ (RomFS in the data bundle GameData<N>, offline pages in Resources/p<N>/html), msl/p<N>/<library> (in ShaderLibraries), dm/p<N>/ (modules, tables), and the table of them all, which the
+        # launcher makes DM_PROGRAMS (launcher.c, hle_oe.c): @R@ Resources, @C@ Contents, @S@ the app's Application Support folder
+        def bundle_ref(name, top): return f'@C@/PlugIns/{name}.bundle/Contents/Resources/{top}'
+        if programs:
+            rows = ['# The programs of this game (dm/mac/pack_app.py; hle_oe.c DM_PROGRAMS)',
+                    '\t'.join(['0', 'exe=@C@/MacOS/dmhost', 'arg=@R@/dm', 'cwd=@S@',
+                               f'DM_ROMFS={bundle_ref("GameData", rtop)}', f'DM_MSL_DIR={bundle_ref("ShaderLibraries", "msl")}'] +
+                              (['DM_NVN_SHMAP=@R@/dm/shader_map.tsv'] if (dm / 'shader_map.tsv').is_file() else []) +
+                              ([f'DM_PSO_BUNDLE={bundle_ref("PipelineArchive", "pso")}'] if pso else []) +
+                              (['DM_HTML=@R@/html'] if has_html else []))]
+            for n, prom, pmsl, phtml, pmods, _, ptables, _ in programs:
+                pdm, ptop = dm / f'p{n}', f'p{n}/{"romfs.img" if prom.is_file() else "romfs"}'
+                pdm.mkdir(parents=True); copy(pmods, pdm, can_clone(pmods[0], res)); copy(ptables, pdm, False)
+                place(f'GameData{n}', ptop, f'program {n} game files', inventory(prom), lambda d, prom=prom: copy([prom], d, can_clone(prom, res)))
+                has_phtml = phtml.is_dir()
+                if has_phtml: (res / f'p{n}').mkdir(parents=True, exist_ok=True); copy([phtml], res / f'p{n}/html', False)
+                rows.append('\t'.join([n, 'exe=@C@/MacOS/dmhost', f'arg=@R@/dm/p{n}', 'cwd=@S@',
+                                       f'DM_ROMFS={bundle_ref(f"GameData{n}", ptop)}', f'DM_MSL_DIR={bundle_ref("ShaderLibraries", f"msl/p{n}")}'] +
+                                      ([f'DM_NVN_SHMAP=@R@/dm/p{n}/shader_map.tsv'] if (pdm / 'shader_map.tsv').is_file() else []) +
+                                      ([f'DM_HTML=@R@/p{n}/html'] if has_phtml else []) +
+                                      [f'DM_PROGRAM={n}']))
+            (dm / 'programs.tsv').write_text('\n'.join(rows) + '\n')
+        info = info_plist(a, minos, icon)
+        info['DMModuleFiles'] = [p.name for p in mods]
+        if nso_syms.audio_input_capable(mods + [module for program in programs for module in program[4]]):
+            info['NSMicrophoneUsageDescription'] = f'{a.name} uses the microphone for in-game audio input.'
+        if commit: info['DMCommit'] = commit
+        if msl_name.startswith('b-'): info['DMChain'] = msl_name[2:]   # the library chain the app carries (a Vulkan or GL game's vk / gl has none)
+        (c / 'Info.plist').write_bytes(plistlib.dumps(info))
+        (c / 'PkgInfo').write_text('APPL????')
+        step(f'signing ({"ad-hoc" if a.sign == "-" else a.sign})'); sign(tmp, a.sign, codesign, fresh)   # a new data bundle is read whole once; the app's signature then takes its hash
+        had_old = out.exists()
+        replace_app(tmp, out)
+        replaced = True
+        try:
+            # The large inputs as the keys took them, each with the SHA-256 of its bytes where one is known (as_packed): the app's copy's for a clone (the RomFS image, the pipeline
+            # archive's files), the library image's read above, or kept from the last record when its bundle was cloned
+            sealed, sources = seals(out), {}
+            def note(path, row, sha):
+                if sha: sources[str(path)] = {'row': row, 'ctime': moved.get(str(path), row[4]), 'sha256': sha}
+            bundled = lambda name, rel: sealed.get(str(data_bundle(Path('Contents'), name) / 'Contents/Resources' / rel))
+            if romfs.is_file(): note(romfs, [str(romfs), *romfs_rows[0][1:]], bundled('GameData', rtop))
+            for f in pso: note(f, [str(f), *took[str(f)]], bundled('PipelineArchive', f'pso/{f.name}'))
+            if image: note(image, [str(image), *took[str(image)]], read.get(str(image)) or (last.get(str(image)) or {}).get('sha256'))
+            write_key(key_file, {'inputs': key, 'data': data, 'app': inventory(out), 'seals': sealed, 'sources': sources})
+        except BaseException:
+            if had_old: replace_app(tmp, out)
+            else: out.rename(tmp)
+            replaced = False
+            raise
+        set_aside.unlink(missing_ok=True)
+        shutil.rmtree(tmp, ignore_errors=True)   # the old app after a successful swap
     except BaseException:
-        if had_old: replace_app(tmp, out)
-        else: out.rename(tmp)
+        if not replaced: shutil.rmtree(tmp, ignore_errors=True)   # drop the hidden staging folder on failure without risking an un-rolled-back old app
         raise
-    set_aside.unlink(missing_ok=True)
-    shutil.rmtree(tmp, ignore_errors=True)   # the old app after a successful swap
     print(f'app: {out}', flush=True)
 
 
@@ -659,11 +735,12 @@ def parse(argv):
     ap.add_argument('--runtime-python', help='bundle the NVN shader compiler with this relocatable Python installation')
     ap.add_argument('--font', required=True, help='the folder of the shared-font stand-ins (nintendo_ext.ttf)')
     ap.add_argument('--aoc', help='the DLC RomFS images or folders by index')
+    ap.add_argument('--romfs-overlay', action='append', help='mod folder(s) of game files (each a RomFS root, first wins), packed into Mods.bundle as mods/000, mods/001, ...')
     ap.add_argument('--pso', help='the pipeline archive made offline for this Mac (pso_offline.py --platform macos output: <arch>.mtl4a, prebuilt.tsv)')
     ap.add_argument('--pso-pairs', help='pso_pairs.tsv for a profile that has none (the shader split\'s copy)')
-    ap.add_argument('--html', help='the offline HTML pages (nx_extract --html), which go beside the RomFS')
+    ap.add_argument('--html', help='the offline HTML pages (nx_extract --html; Resources/html, handed to the host as DM_HTML)')
     ap.add_argument('--program', action='append', help='another program of a game of several programs: index, rewritten modules, RomFS, Mac shader libraries, tables, offline pages (tab-separated)')
-    ap.add_argument('--control-nacp', help='the game\'s control data (control.nacp; Resources/control.nacp, beside the RomFS, where the host reads it: fs::GetCacheStorageMax)')
+    ap.add_argument('--control-nacp', help='the game\'s control data (control.nacp; Resources/control.nacp, handed to the host as DM_CONTROL_NACP)')
     ap.add_argument('--env-file', help='environment switches baked in (Resources/dm/env.txt)')
     ap.add_argument('--settings', help='the game\'s launcher settings (dm/games/settings.py output; Resources/dm/launcher.json, which the Mac front end reads)')
     ap.add_argument('--title-id', required=True); ap.add_argument('--name', required=True)

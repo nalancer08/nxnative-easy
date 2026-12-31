@@ -7,7 +7,7 @@ void dm_thread_service_connect(void) {}   // threads started so far have nothing
 #include <stddef.h>
 #include <sys/wait.h>
 #include <unistd.h>
-void mtl_present_screen(uint32_t w, uint32_t h) { (void)w; (void)h; }   // loader.c: a screen taller than 16:9; no renderer here
+int dm_guest_file_map_bss(const char *name, void *base, size_t len) { (void)name; (void)base; (void)len; return 0; }
 // 40 fps (loader.c, compiled here): only a stub that takes ticks of 1/120 s (the FRAME_STEP_120 capability in its fixups table) gets it; the loader writes the step's unit (+0x38)
 // for it, 120, at every start, and 0 for every other stub. Elsewhere DM_FPS_TARGET=40 holds 30
 static float page_target(const uint8_t *page) { float t; memcpy(&t, page, 4); return t; }
@@ -16,7 +16,7 @@ static void fps_40(void) {
     _Alignas(8) uint8_t page[0x100] = {0};
     module_t m = {.base = page, .size = sizeof page};   // a stub in vsyncs (Tears of the Kingdom's, Breath of the Wild's)
     strcpy(m.name, "main");
-    unsetenv("DM_RENDER_SCALE"); unsetenv("DM_DYNAMIC_RESOLUTION"); unsetenv("DM_SCREEN_ASPECT");
+    unsetenv("DM_RENDER_SCALE"); unsetenv("DM_DYNAMIC_RESOLUTION");
     install_fps_state(&m);
     setenv("DM_FPS_TARGET", "40", 1); dm_fps_state_apply();
     assert(page_target(page) == 30 && page_unit(page) == 0);   // no tick stub: 30, the page stays in vsyncs
@@ -30,24 +30,6 @@ static void fps_40(void) {
     m.fstep_t120 = 0; install_fps_state(&m); setenv("DM_FPS_TARGET", "60", 1); dm_fps_state_apply(); assert(page_unit(page) == 0);   // back to a stub in vsyncs: 0 again
     unsetenv("DM_FPS_TARGET"); dm_fps_state = NULL; g_fps_mod = NULL; g_fstep_t120 = 0;
     puts("40 fps only for a stub in ticks of 1/120 s (FRAME_STEP_120), the step's unit in the state page: OK");
-}
-
-static void fps_variable(void) {
-    _Alignas(8) uint8_t page[FSTEP_VARIABLE_SIZE] = {0};
-    module_t m = {.base = page, .size = sizeof page, .fstep_variable = 1};
-    strcpy(m.name, "main");
-    install_fps_state(&m);
-    setenv("DM_FPS_TARGET", "60", 1); unsetenv("DM_VARIABLE_STEP"); dm_fps_state_apply();
-    assert(!dm_fps_variable && page_target(page) == 60);
-    memset(page + FSTEP_RATIO_OFF, 0xff, sizeof page - FSTEP_RATIO_OFF);
-    setenv("DM_VARIABLE_STEP", "1", 1); dm_fps_state_apply();
-    assert(dm_fps_variable && !page_target(page + FSTEP_RATIO_OFF) && !page_target(page + FSTEP_LATCHED_OFF));
-    assert(!page[FSTEP_VARIABLE_SIZE - 1]);
-    setenv("DM_FPS_TARGET", "30", 1); dm_fps_state_apply(); assert(!dm_fps_variable);
-    m.fstep_variable = 0; install_fps_state(&m);
-    setenv("DM_FPS_TARGET", "60", 1); dm_fps_state_apply(); assert(!dm_fps_variable);
-    unsetenv("DM_VARIABLE_STEP"); unsetenv("DM_FPS_TARGET"); dm_fps_state = NULL; g_fps_mod = NULL;
-    puts("elapsed-time clock requires a matching build and explicit opt-in at 60 fps: OK");
 }
 
 // ALIAS_CUT rows in fixups.tsv: restored at load on a 64 GB Mac alias region, kept under a smaller DM_ALIAS_SIZE or DM_KEEP_ALIAS_CUTS=1, and fail-closed on byte mismatch.
@@ -88,6 +70,41 @@ static void alias_cuts(void) {
     puts("ALIAS_CUT read_layout and undo_alias_cuts (restore at 64 GB, keep on small alias / DM_KEEP_ALIAS_CUTS, mismatch abort): OK");
 }
 
+static void fps_cut_mode_test(void) {
+    char dir[] = "/tmp/dm_fps_cut_XXXXXX";
+    assert(mkdtemp(dir));
+    char path[256]; snprintf(path, sizeof path, "%s/main.fixups.tsv", dir);
+    FILE *f = fopen(path, "w"); assert(f);
+    fputs("# PATCH_OFF\t0x10000\n# KEY_PAGE_OFF\t0x8000\n# KEY_PAGE_SIZE\t0x4000\n"
+          "# TEXT_END\t0x4000\n# RO_OFF\t0x4000\n# DATA_OFF\t0x4000\n"
+          "# KEY_K18_IDX\t0\n# KEY_KTLS_IDX\t1\n# KEY_KTLR_IDX\t2\n# KEY_KGATE_IDX\t3\n"
+          "# FPS_CUT_MODE\t0xc000\n", f);
+    fclose(f);
+    module_t m = {0}; strcpy(m.name, "main");
+    read_layout(&m, dir);
+    unlink(path); rmdir(dir);
+    assert(m.fps_cut_mode == 0xc000);
+
+    uint8_t img[0x10000] = {0};
+    m.base = img; m.size = sizeof img;
+    module_t *saved_mod = g_mod; int saved_n = g_nmod;
+    g_mod = &m; g_nmod = 1;
+    setenv("DM_FPS_TARGET", "60", 1); dm_fps_state_apply();
+    assert(img[0xc000] == 1 && dm_fps_cut_active() == 1);
+    setenv("DM_FPS_TARGET", "30", 1); dm_fps_state_apply();
+    assert(img[0xc000] == 0 && dm_fps_cut_active() == 1);
+    setenv("DM_FPS_TARGET", "0", 1); dm_fps_state_apply();
+    assert(img[0xc000] == 0 && dm_fps_cut_active() == 1);
+    setenv("DM_FPS_TARGET", "120", 1); dm_fps_state_apply();
+    assert(img[0xc000] == 0 && dm_fps_cut_active() == 1);
+    m.native_fps_blocked = 1; img[0xc000] = 0;
+    setenv("DM_FPS_TARGET", "60", 1); dm_fps_state_apply();
+    assert(img[0xc000] == 0 && dm_fps_cut_active() == 0);
+    unsetenv("DM_FPS_TARGET");
+    g_mod = saved_mod; g_nmod = saved_n; g_fps_cut_active = 0;
+    puts("FPS_CUT_MODE read_layout and dm_fps_state_apply (60/30/0/120 and native_fps_blocked): OK");
+}
+
 struct dm_flags g_flag;
 uint64_t now_ns(void) { return 0; }
 void gate_register(uint64_t a, const char *k, int n, uint64_t o) { (void)a; (void)k; (void)n; (void)o; }
@@ -100,8 +117,8 @@ int svc_nro_deactivate(module_t *m) { m->loaded = 0; return 1; }   // no memory 
 void dm_exl_sync_all(void) {}
 
 typedef struct {
-    Elf64_Sym sym[4];
-    char names[32];
+    Elf64_Sym sym[5];
+    char names[64];
     Elf64_Dyn dyn[3];
     Elf64_Rela rel[3];
     uint64_t slots[3], value, bss;
@@ -118,11 +135,13 @@ static void fixture(int i) {
     m->base = (uint8_t *)im; m->size = sizeof *im;
     m->guest_size = offsetof(image, bss);
     snprintf(m->name, sizeof m->name, "test%d", i);
-    memcpy(im->names, "\0shared\0late\0absent\0", 20);
-    m->symtab = im->sym; m->strtab = im->names; m->nsym = 4; m->dyn = im->dyn;
+    static const char names[] = "\0shared\0late\0absent\0_ZN2nn2ro10InitializeEv";
+    memcpy(im->names, names, sizeof names);
+    m->symtab = im->sym; m->strtab = im->names; m->nsym = 5; m->dyn = im->dyn;
     im->sym[1] = (Elf64_Sym){.st_name = 1, .st_info = STB_GLOBAL << 4, .st_shndx = i ? 1 : 0, .st_value = offsetof(image, value)};
     im->sym[2] = (Elf64_Sym){.st_name = 8, .st_info = STB_WEAK << 4, .st_shndx = i == 1 ? 1 : 0, .st_value = offsetof(image, value)};
     im->sym[3] = (Elf64_Sym){.st_name = 13, .st_info = STB_WEAK << 4};
+    im->sym[4] = (Elf64_Sym){.st_name = 20, .st_info = STB_GLOBAL << 4, .st_shndx = i == 1, .st_value = offsetof(image, value)};
     im->dyn[0] = (Elf64_Dyn){.d_tag = DT_RELA, .d_un.d_ptr = offsetof(image, rel)};
     im->dyn[1] = (Elf64_Dyn){.d_tag = DT_RELASZ, .d_un.d_val = sizeof im->rel};
     for (int k = 0; k < 3; k++) im->rel[k] = (Elf64_Rela){.r_offset = offsetof(image, slots) + 8 * k, .r_info = (uint64_t)(k + 1) << 32 | R_AARCH64_ABS64, .r_addend = k == 0 ? 8 : 0};
@@ -153,8 +172,8 @@ static void rtld_manual_lookup(void) {
 
 int main(void) {
     fps_40();
-    fps_variable();
     alias_cuts();
+    fps_cut_mode_test();
     rtld_manual_lookup();
     FILE *manifest = tmpfile(); assert(manifest);
     fputs("# NRO manifest\n\nrefused 00 128\n", manifest);
@@ -180,6 +199,8 @@ int main(void) {
     assert(images[0].slots[0] == (uint64_t)&missing + 8);
     assert(images[0].slots[1] == 0 && images[0].slots[2] == 0);
     assert(!guest_sym("shared"));
+    const char *forced = "_ZN2nn2ro10InitializeEv";
+    assert(h_ro_LookupSymbol(&found, forced) != 0);   // the host hook alone does not add a guest export
     size_t size = 0; assert(h_ro_GetBufferSize(&size, raw[0]) == 0 && size == 32);
 
     assert(!g_mod[1].pristine && !g_mod[2].pristine);
@@ -208,6 +229,8 @@ int main(void) {
     assert(images[0].slots[2] == 0);
     uintptr_t p; assert(h_ro_LookupModuleSymbol(&p, &handles[0], "shared") == 0 && p == first);
     assert(h_ro_LookupSymbol(&p, "shared") == 0 && p == second);
+    assert(h_ro_LookupSymbol(&p, forced) == 0 && p == (uintptr_t)force_lookup(forced));
+    assert((uintptr_t)guest_sym(forced) == first);   // host callers still get the guest implementation
     assert(h_ro_LookupSymbol(&p, "vkGetInstanceProcAddr") == 0 && p == (uintptr_t)&missing);
     assert(h_ro_LookupSymbol(&p, "vkNotImplemented") != 0 && p == (uintptr_t)&missing);
     assert(h_ro_LookupSymbol(&p, "nvnBootstrapLoader") != 0);
