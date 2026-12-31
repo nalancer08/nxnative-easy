@@ -2545,6 +2545,11 @@ static void DuoRumbleSink(const dm_haptic_state *state) { gDuoRumble = state->mo
             UIButton *profile=[pad valueForKey:@"_profileButton"];
             XCTAssertGreaterThan(profile.currentTitle.length,0u,@"The selected profile must have a visible name");
         }
+        // UIKit cross-fades changed button titles. Capture their settled state,
+        // rather than the deliberately blank frame between old and new labels.
+        XCTestExpectation *settled=[self expectationWithDescription:@"button title transition"];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.4*NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [settled fulfill]; });
+        [self waitForExpectations:@[settled] timeout:5];
         UIGraphicsImageRenderer *renderer=[[UIGraphicsImageRenderer alloc] initWithSize:bounds.size];
         UIImage *image=[renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
             [UIColor.blackColor setFill]; UIRectFill(bounds);
