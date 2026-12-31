@@ -205,6 +205,17 @@ static double rx_stamp_s(id heap, int slot) {   // a boundary stamp in seconds o
     return cpu && ago >= 0 && ago < 2e9 ? ((double)cpu - ago) / 1e9 : 0;
 }
 // One commit call: the held command buffers, then (cur) the encode thread's own, ended by the caller, with its feedback own (nil: none). The held ones' feedback comes first
+// Metal's private feedback dispatcher is not TSan-instrumented. Bridge only the
+// documented publication boundary (block copy before commit -> completed callback).
+// No callback body or pool-table access is suppressed; production has no bridge.
+#if __has_feature(thread_sanitizer)
+static pthread_mutex_t g_rx_feedback_publish_mu = PTHREAD_MUTEX_INITIALIZER;
+#define RX_FB_PUBLISH_LOCK() pthread_mutex_lock(&g_rx_feedback_publish_mu)
+#define RX_FB_PUBLISH_UNLOCK() pthread_mutex_unlock(&g_rx_feedback_publish_mu)
+#else
+#define RX_FB_PUBLISH_LOCK() ((void)0)
+#define RX_FB_PUBLISH_UNLOCK() ((void)0)
+#endif
 static void rx_commit(int cur, DmCommitFB *own, uint64_t ubc) {
     int n = g_rx_npend, nb = n + (cur != 0), cnt = nb; if (!nb) return;
     id<MTL4CommandBuffer> buffers[RX_PEND_MAX + 1];
@@ -216,7 +227,9 @@ static void rx_commit(int cur, DmCommitFB *own, uint64_t ubc) {
     ubc_wait(ubc);   // the uniform shadows these command buffers read
     MTL4CommitOptions *o = [MTL4CommitOptions new];
     atomic_fetch_add(&g_rx_fly, 1);
+    RX_FB_PUBLISH_LOCK();
     [o addFeedbackHandler:^(id<MTL4CommitFeedback> f) {
+        RX_FB_PUBLISH_LOCK(); RX_FB_PUBLISH_UNLOCK();
         atomic_fetch_sub(&g_rx_fly, 1);
         if (cnt == 1) { if (fbs[0] != NSNull.null) for (void (^b)(id<MTL4CommitFeedback>) in ((DmCommitFB *)fbs[0])->blocks) b(f); return; }
         double t[RX_PEND_MAX + 2]; const int *ss = st.bytes; t[0] = f.GPUStartTime; t[cnt] = f.GPUEndTime;
@@ -225,6 +238,7 @@ static void rx_commit(int cur, DmCommitFB *own, uint64_t ubc) {
         for (int i = 0; i < cnt; i++) { if (fbs[(NSUInteger)i] == NSNull.null) continue; DmPartFB *part = [DmPartFB new]; part->t0 = t[i]; part->t1 = t[i + 1]; part->err = f.error;
             for (void (^b)(id<MTL4CommitFeedback>) in ((DmCommitFB *)fbs[(NSUInteger)i])->blocks) b((id<MTL4CommitFeedback>)part); }
     }];
+    RX_FB_PUBLISH_UNLOCK();
     os_unfair_lock_lock(&g_res_commit_mu);
     uint64_t at = commit_now(); for (id fb in fbs) if (fb != NSNull.null) gpu_tag_commit(fb, at);
     uint64_t elapsed = q4_commit_elapsed(buffers, (NSUInteger)nb, o);
@@ -247,6 +261,8 @@ static void rx_commit(int cur, DmCommitFB *own, uint64_t ubc) {
     q4_commit_slow(elapsed, "encode thread (main command buffers)");
     if (g_rx_cbs % 20000 == 0) MLOG("held submissions: %llu commits of main command buffers so far, %llu submissions committed with a later one (DM_NVN_SUB_MERGE)", (unsigned long long)g_rx_cbs, (unsigned long long)g_rx_merged);
 }
+#undef RX_FB_PUBLISH_LOCK
+#undef RX_FB_PUBLISH_UNLOCK
 static void rx_flush(void) { if (g_rx_npend) rx_commit(0, nil, 0); }   // the held command buffers go to the queue now
 // Encode-thread-only IMP dispatch cache for the hottest Metal 4 selectors (keyed by concrete class so validation wrappers work unchanged).
 static Class g_rx_at_cls, g_rx_re_cls;
