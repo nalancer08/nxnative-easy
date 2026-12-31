@@ -1418,6 +1418,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 
 ## Rendering
 
+- `t_feedback` reports `non-continued OP_SET_RT clears g_fb_tiled_bar`; a later target sequence can inherit the tiled-feedback permission of the previous attachments. → [Deferred render targets retained an old tiled-feedback barrier](../reference/rendering.md#deferred-render-targets-retained-an-old-tiled-feedback-barrier)
 - bright magenta patches on block-compressed materials persist after the game streams valid texture data into memory. → [Streamed textures kept stale in sampled descriptor pools](../reference/rendering.md#streamed-textures-kept-stale-in-sampled-descriptor-pools)
 - a direct zero-sized grid changes replay state or reaches Metal's invalid empty-grid dispatch API. → [Direct compute dispatches with an empty grid](../reference/rendering.md#direct-compute-dispatches-with-an-empty-grid)
 - Shader Validation aborts with `Texture is not resident` in a fragment sampling copy even though the texture's heap is resident. → [Views of placed textures need their parent resident](../reference/rendering.md#views-of-placed-textures-need-their-parent-resident)

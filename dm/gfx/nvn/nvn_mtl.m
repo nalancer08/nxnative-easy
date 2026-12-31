@@ -13753,7 +13753,13 @@ static void rp_end_at(const char *fn, int line) { if (__builtin_expect(g_side_en
     if (g_nua_pend) ua_flush(1);
     AP_E(0);
 }
-    if (g_unb) { g_unb = 0; R.rt = g_unb_rt; R.has_rt = 1; R.dup_prefer = 0; }   // finalize the old attachments and queued mesh draws before applying deferred targets
+    if (g_unb) {
+        // The deferred binding now becomes a different target sequence. A tiled
+        // barrier recorded for the old attachments cannot authorize tile reads
+        // in the new ones. Unused bind/rebind round trips still retain it.
+        g_unb = 0; g_fb_tiled_bar = 0;
+        R.rt = g_unb_rt; R.has_rt = 1; R.dup_prefer = 0;
+    }   // finalize the old attachments and queued mesh draws before applying deferred targets
 }
 // The format an attachment is actually attached with: the view's format if the view changes the format and can be attached, otherwise the base texture's. Shared by attaching (attach) and pipeline prediction (pso_predict_rest) so both agree --
 // prediction used the base format, so for a pass written through an sRGB view (Mario's last pass) the predicted pipeline had the wrong format and the real one was compiled at the first draw (from d2r-mobile e2a0c9a9b)

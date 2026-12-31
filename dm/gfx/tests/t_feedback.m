@@ -788,6 +788,9 @@ static void tiled_case(const char *dir) {
     { uint8_t ops[512] = {0}; p_set_rt rt = {0}; rt.n = 1; rt.color[0] = &other;
       op_hdr sh = {OP_SET_RT, 8 + sizeof(p_set_rt)}, eh = {OP_END, 8};
       memcpy(ops, &sh, 8); memcpy(ops + 8, &rt, sizeof(p_set_rt)); memcpy(ops + sh.size, &eh, 8); mtl_exec(ops); }
+    if (g_unb) CHECK(g_fb_tiled_bar == 1, "a deferred binding leaves the old target sequence intact until it lands");
+    rp_flush();   // SET_RT may be deferred until the next GPU work or pass end.
+    CHECK(R.rt.color[0] == &other && !g_unb, "the new render targets have actually become current");
     CHECK(g_fb_tiled_bar == 0, "non-continued OP_SET_RT clears g_fb_tiled_bar");
     R.rt.n = 1; R.rt.color[0] = &source;
     // DM_NVN_FB_TILED=0 turns tiled reads off

@@ -2,6 +2,14 @@
 
 The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. Each entry: symptom, cause, fix, the games it was found on. The [symptom index](../agents/symptoms.md) lists every symptom.
 
+### Deferred render targets retained an old tiled-feedback barrier
+
+- **Symptom:** `t_feedback` reports `non-continued OP_SET_RT clears g_fb_tiled_bar`; a later target sequence can inherit the tiled-feedback permission of the previous attachments.
+- **Cause:** non-empty target changes may be deferred to keep unused bind/rebind round trips within one Metal pass. The immediate-switch branch cleared `g_fb_tiled_bar`, but the deferred binding applied in `rp_end_at` did not.
+- **Fix:** clear the target-sequence barrier when `rp_end_at` actually applies `g_unb_rt`. Keep it while the binding is only pending, so an unused round trip can continue the original pass. The test materializes the pending switch before asserting its new target and cleared barrier.
+- **Check:** native `t_feedback` plus `t_rt_unbind`, followed by the full graphics suite. This finding is a synthetic GPU regression, not a new gameplay claim.
+- **Found on:** the shared renderer's target-switch test, after integrating original `2b815c3a`.
+
 ## Textures and formats
 
 ### Streamed textures kept stale in sampled descriptor pools
