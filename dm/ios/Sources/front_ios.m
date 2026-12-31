@@ -44,7 +44,6 @@ void dm_prewarm_upload_schedule(void);
 
 static CAMetalLayer *g_layer;
 static void front_ios_notify_setup(void);
-static void save_background_checkpoint(void);
 static void front_ios_notify_ask(void);
 static void front_ios_power_watch(void);
 static void screen_refresh(void);
@@ -933,11 +932,17 @@ static _Atomic int g_quit_started;
 static _Atomic int g_quit_finishing;
 static _Atomic uint64_t g_quit_gen;
 static _Atomic uint64_t g_quit_timeout_ns = 15ull * NSEC_PER_SEC;
+static void ios_quit_cloud_done(void *context) {
+    (void)context;
+    dm_host_shutdown("in-game quit");
+}
 static void ios_quit_finish(uint64_t gen) {
     if (atomic_load(&g_quit_gen) != gen || atomic_exchange(&g_quit_finishing, 1)) return;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        save_background_checkpoint();   // Easy preserves immutable revisions before the clean exit.
-        dm_host_shutdown("in-game quit");
+        // Exit only after the committed snapshot worker has completed. Starting
+        // an asynchronous background checkpoint and exiting immediately would
+        // abandon the final revision before it reached the shared folder.
+        nxe_cloud_flush(ios_quit_cloud_done, NULL);
     });
 }
 // Called on the guest thread from LeaveExitRequestHandlingSection once depth returns to 0 after message 4.

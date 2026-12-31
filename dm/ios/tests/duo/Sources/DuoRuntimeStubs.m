@@ -194,12 +194,11 @@ void dm_host_shutdown(const char *why) {
     strlcpy(g_shutdown_reason, why ? why : "", sizeof g_shutdown_reason);
     pthread_mutex_unlock(&g_input_lock);
 }
-int save_sync_flush(int timeout_ms) {
-    (void)timeout_ms;
+void nxe_cloud_flush(void (*done)(void *), void *context) {
     pthread_mutex_lock(&g_input_lock);
     g_save_sync_flush_count++;
     pthread_mutex_unlock(&g_input_lock);
-    return 1;
+    if (done) done(context);
 }
 int front_web_touch(void) { return 0; }
 void dm_session_events_end_boot_failed(void) {}
