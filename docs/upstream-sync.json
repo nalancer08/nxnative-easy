@@ -21,2024 +21,2424 @@
       "title": "Make repeated IPA and Mac app builds incremental (#279)"
     }
   ],
-  "note": "December 31 candidate review. Integration and publication remain gated on native graphics, tool, shader and gameplay checks. Easy immutable saves and exact identities stay preserved.",
-  "integrated_head": "52f772374cf0e64ec3885d7e99774d617841288d",
+  "note": "Original main integrated through 2026-12-31 with native runtime, tool, shader, UIKit, directory-content and representative Mac gates. Easy immutable saves, identities and explicit cleanup remain preserved; publication is established by the external release receipt.",
+  "integrated_head": "2b815c3acc72b2463fabd09dd6fe234f3fce6416",
   "latest_full_integration": {
-    "from_fork": "efe98a1489216145e2ec3617f081602093ee3e28",
-    "previous_integrated_head": "c4aa24c57bff65e7a963db539123a260691e4dbe",
-    "upstream_head": "52f772374cf0e64ec3885d7e99774d617841288d",
-    "commit_count": 1848,
+    "from_fork": "7d0cb10f7e670389d0bb45d3abc5490c4f7510b2",
+    "previous_integrated_head": "52f772374cf0e64ec3885d7e99774d617841288d",
+    "upstream_head": "2b815c3acc72b2463fabd09dd6fe234f3fce6416",
+    "commit_count": 1307,
     "added_games": [
       {
-        "id": "01007C50132C8000",
-        "name": "Ace Angler: Fishing Spirits",
-        "versions": [
-          "1.2.3"
-        ]
-      },
-      {
-        "id": "010039301B7E0000",
-        "name": "ACE COMBAT\u21227: SKIES UNKNOWN DELUXE EDITION",
-        "versions": [
-          "1.0.0"
-        ]
-      },
-      {
-        "id": "0100E3401D660000",
-        "name": "ACE COMBAT\u21227: SKIES UNKNOWN DELUXE EDITION",
-        "versions": [
-          "1.0.0"
-        ]
-      },
-      {
-        "id": "010075D00E8BA000",
-        "name": "Alien: Isolation",
-        "versions": [
-          "1.1.5_64113"
-        ]
-      },
-      {
-        "id": "0100354017668000",
-        "name": "A Little to the Left",
-        "versions": [
-          "3.6.0"
-        ]
-      },
-      {
-        "id": "0100A21017C42000",
-        "name": "Another Crab's Treasure",
-        "versions": [
-          "2.0.001.6"
-        ]
-      },
-      {
-        "id": "0100990011866000",
-        "name": "Aokana - Four Rhythms Across the Blue",
-        "versions": [
-          "1.01"
-        ]
-      },
-      {
-        "id": "010020D01B890000",
-        "name": "Apollo Justice: Ace Attorney Trilogy",
-        "versions": [
-          "1.0.1"
-        ]
-      },
-      {
-        "id": "01007F600B134000",
-        "name": "Assassin's Creed\u00ae \u2162 Remastered",
-        "versions": [
-          "1.0.0"
-        ]
-      },
-      {
-        "id": "01009A9012022000",
-        "name": "Atelier Ryza 2: Lost Legends & the Secret Fairy",
-        "versions": [
-          "1.0.7"
-        ]
-      },
-      {
-        "id": "01004D5023B32000",
-        "name": "Atelier Ryza 2: Lost Legends & the Secret Fairy DX",
-        "versions": [
-          "1.1.0"
-        ]
-      },
-      {
-        "id": "010095E018944000",
-        "name": "Atelier Ryza 3: Alchemist of the End & the Secret Key",
-        "versions": [
-          "1.6.0"
-        ]
-      },
-      {
-        "id": "0100CBB027BA4000",
-        "name": "Avatar Legends\u2122: The Fighting Game",
-        "versions": [
-          "1.0.5"
-        ]
-      },
-      {
-        "id": "0100052004384000",
-        "name": "Axiom Verge",
-        "versions": [
-          "1.0.3"
-        ]
-      },
-      {
-        "id": "0100C07018CA6000",
-        "name": "Baten Kaitos I & II HD Remaster",
-        "versions": [
-          "1.0.3"
-        ]
-      },
-      {
-        "id": "0100E870163CA000",
-        "name": "Batman: Arkham Asylum",
-        "versions": [
-          "1.0.1"
-        ]
-      },
-      {
-        "id": "01003F00163CE000",
-        "name": "Batman: Arkham City",
-        "versions": [
-          "1.0.2"
-        ]
-      },
-      {
-        "id": "0100CF5010FEC000",
-        "name": "Bayonetta Origins: Cereza and the Lost Demon",
-        "versions": [
-          "1.0.0"
-        ]
-      },
-      {
-        "id": "0100E0A01DD20000",
-        "name": "Beyond Good & Evil - 20th Anniversary Edition",
-        "versions": [
-          "1.0.1"
-        ]
-      },
-      {
-        "id": "01002620102C6000",
-        "name": "BioShock 2 Remastered",
-        "versions": [
-          "1.0.2"
-        ]
-      },
-      {
-        "id": "0100D560102C8000",
-        "name": "BioShock Infinite: The Complete Edition",
-        "versions": [
-          "1.0.2"
-        ]
-      },
-      {
-        "id": "0100AD10102B2000",
-        "name": "BioShock Remastered",
-        "versions": [
-          "1.0.2"
-        ]
-      },
-      {
-        "id": "01004B800AF5A000",
-        "name": "Bloodstained: Curse of the Moon",
-        "versions": [
-          "1.1.1"
-        ]
-      },
-      {
-        "id": "01004680124E6000",
-        "name": "Bloodstained: Curse of the Moon 2",
-        "versions": [
-          "1.3.2"
-        ]
-      },
-      {
-        "id": "0100BF500207C000",
-        "name": "Bloodstained: Ritual of the Night",
-        "versions": [
-          "1.60"
-        ]
-      },
-      {
-        "id": "0100DBD024EF6000",
-        "name": "BLUE REFLECTION Quartet",
-        "versions": [
-          "1.0.0"
-        ]
-      },
-      {
-        "id": "01005970258FE000",
-        "name": "Bluey's Happy Snaps",
-        "versions": [
-          "1.0.6"
-        ]
-      },
-      {
-        "id": "0100EF802631A000",
-        "name": "Bluey's Quest For The Gold Pen",
+        "id": "0100009013566000",
+        "name": "There Is No Game: Wrong Dimension",
         "versions": [
           "1.0.4"
         ]
       },
       {
-        "id": "01008C2019598000",
-        "name": "Bluey: The Videogame",
+        "id": "010000C013C42000",
+        "name": "Ken Follett's The Pillars of the Earth",
         "versions": [
-          "1.0.13"
+          "1.2.13170"
         ]
       },
       {
-        "id": "010081A00EE62000",
-        "name": "Boomerang Fu",
-        "versions": [
-          "1.3.7"
-        ]
-      },
-      {
-        "id": "010096F00FF22000",
-        "name": "Borderlands 2: Game of the Year Edition",
-        "versions": [
-          "1.0.2"
-        ]
-      },
-      {
-        "id": "01009970122E4000",
-        "name": "Borderlands 3",
-        "versions": [
-          "1.0.3"
-        ]
-      },
-      {
-        "id": "010064800F66A000",
-        "name": "Borderlands: Game of the Year Edition",
-        "versions": [
-          "1.0.2"
-        ]
-      },
-      {
-        "id": "01006DC010326000",
-        "name": "BRAVELY DEFAULT \u2161",
-        "versions": [
-          "1.0.0"
-        ]
-      },
-      {
-        "id": "010016E004796000",
-        "name": "Bridge Constructor Portal",
-        "versions": [
-          "1.1"
-        ]
-      },
-      {
-        "id": "01002EF01A316000",
-        "name": "Brotato",
-        "versions": [
-          "1.1.15.4"
-        ]
-      },
-      {
-        "id": "0100DBF01000A000",
-        "name": "Burnout Paradise Remastered",
-        "versions": [
-          "1.0.0"
-        ]
-      },
-      {
-        "id": "01000B900D8B0000",
-        "name": "Cadence of Hyrule: Crypt of the NecroDancer featuring The Legend of Zelda",
-        "versions": [
-          "1.5.0"
-        ]
-      },
-      {
-        "id": "0100DC60167B4000",
-        "name": "Capcom Arcade 2nd Stadium",
-        "versions": [
-          "1.0.5"
-        ]
-      },
-      {
-        "id": "01001E0013208000",
-        "name": "Capcom Arcade Stadium",
-        "versions": [
-          "1.0.9"
-        ]
-      },
-      {
-        "id": "010094E00B52E000",
-        "name": "CAPCOM BEAT 'EM UP BUNDLE",
-        "versions": [
-          "1.0.1"
-        ]
-      },
-      {
-        "id": "01002DD016E50000",
-        "name": "CAPCOM FIGHTING COLLECTION",
-        "versions": [
-          "1.0.5"
-        ]
-      },
-      {
-        "id": "01009720213B0000",
-        "name": "CAPTAIN TSUBASA 2: WORLD FIGHTERS",
-        "versions": [
-          "1.0.6"
-        ]
-      },
-      {
-        "id": "0100AC20128AC000",
-        "name": "CHRONO CROSS: THE RADICAL DREAMERS EDITION",
-        "versions": [
-          "1.0.3"
-        ]
-      },
-      {
-        "id": "010047700D540000",
-        "name": "Clubhouse Games: 51 Worldwide Classics",
-        "versions": [
-          "1.0.0"
-        ]
-      },
-      {
-        "id": "010070201D1BA000",
-        "name": "Core Keeper",
-        "versions": [
-          "1.3.0.5"
-        ]
-      },
-      {
-        "id": "0100777022394000",
-        "name": "Cozy Land",
-        "versions": [
-          "1.0.0"
-        ]
-      },
-      {
-        "id": "0100F9F00C696000",
-        "name": "Crash\u2122 Team Racing Nitro-Fueled",
-        "versions": [
-          "1.0.15"
-        ]
-      },
-      {
-        "id": "010079500E0DA000",
-        "name": "Curious Expedition",
+        "id": "0100011005D92000",
+        "name": "Batman - The Telltale Series",
         "versions": [
           "1.0.4"
         ]
       },
       {
-        "id": "010033500E0DC000",
-        "name": "Curious Expedition 2",
+        "id": "0100016028148000",
+        "name": "The Room 4: Old Sins",
         "versions": [
-          "3.3.2"
+          "1.00"
         ]
       },
       {
-        "id": "0400DDB020648000",
-        "name": "Cyberpunk 2077",
-        "versions": [
-          "v262144"
-        ]
-      },
-      {
-        "id": "010063100B2C2000",
-        "name": "Cytus \u03b1",
-        "versions": [
-          "1.0.6"
-        ]
-      },
-      {
-        "id": "010083A014174000",
-        "name": "Danganronpa 2: Goodbye Despair Anniversary Edition",
-        "versions": [
-          "1.0.1"
-        ]
-      },
-      {
-        "id": "0100DF3014170000",
-        "name": "Danganronpa S: Ultimate Summer Camp",
-        "versions": [
-          "1.0.3"
-        ]
-      },
-      {
-        "id": "0100812014172000",
-        "name": "Danganronpa: Trigger Happy Havoc Anniversary Edition",
-        "versions": [
-          "1.0.1"
-        ]
-      },
-      {
-        "id": "010063F014176000",
-        "name": "Danganronpa V3: Killing Harmony Anniversary Edition",
+        "id": "010002401AE94000",
+        "name": "Tiny Thor",
         "versions": [
           "1.0.2"
         ]
       },
       {
-        "id": "01008F1008DA6000",
-        "name": "Darkest Dungeon",
-        "versions": [
-          "1.3.0"
-        ]
-      },
-      {
-        "id": "0100E5E01C098000",
-        "name": "Darkest Dungeon II",
-        "versions": [
-          "1.1.0"
-        ]
-      },
-      {
-        "id": "0100AD80208A8000",
-        "name": "Demon Slayer -Kimetsu no Yaiba- The Hinokami Chronicles 2",
-        "versions": [
-          "2.01"
-        ]
-      },
-      {
-        "id": "01007B600D5BC000",
-        "name": "Devil May Cry 3 Special Edition",
-        "versions": [
-          "1.0.1"
-        ]
-      },
-      {
-        "id": "010062E01FE0C000",
-        "name": "Digimon Story Time Stranger",
-        "versions": [
-          "1.2.2"
-        ]
-      },
-      {
-        "id": "01008BA02525A000",
-        "name": "Dispatch",
-        "versions": [
-          "1.0.19657"
-        ]
-      },
-      {
-        "id": "010029D00E740000",
-        "name": "DOOM 3",
-        "versions": [
-          "1.0.5"
-        ]
-      },
-      {
-        "id": "01008CB01E52E000",
-        "name": "DOOM + DOOM II",
-        "versions": [
-          "1.0.6"
-        ]
-      },
-      {
-        "id": "0100B1A00D8CE000",
-        "name": "DOOM: Eternal",
-        "versions": [
-          "1.15"
-        ]
-      },
-      {
-        "id": "0100A250097F0000",
-        "name": "DRAGON BALL FighterZ",
-        "versions": [
-          "01.50"
-        ]
-      },
-      {
-        "id": "010078D000F88000",
-        "name": "DRAGON BALL XENOVERSE 2 FOR NINTENDO SWITCH",
-        "versions": [
-          "1.26.01"
-        ]
-      },
-      {
-        "id": "010051C0134F8000",
-        "name": "DRAGON BALL Z: KAKAROT + A NEW POWER AWAKENS SET",
-        "versions": [
-          "1.70"
-        ]
-      },
-      {
-        "id": "0100A77018EA0000",
-        "name": "DRAGON QUEST MONSTERS: The Dark Prince",
-        "versions": [
-          "1.0.6"
-        ]
-      },
-      {
-        "id": "01000F1021FB0000",
-        "name": "DRAGON QUEST MONSTERS: The Withered World",
-        "versions": [
-          "1.0.1"
-        ]
-      },
-      {
-        "id": "0100CCF012E9A000",
-        "name": "ENDER LILIES: Quietus of the Knights",
-        "versions": [
-          "1.1.5c"
-        ]
-      },
-      {
-        "id": "0100EF901E552000",
-        "name": "ENDER MAGNOLIA: Bloom in the Mist",
-        "versions": [
-          "1.1.1"
-        ]
-      },
-      {
-        "id": "0100F9600E746000",
-        "name": "ESP Ra.De. \u03a8",
-        "versions": [
-          "1.4.1"
-        ]
-      },
-      {
-        "id": "01004200189F4000",
-        "name": "Factorio",
-        "versions": [
-          "2.0.76"
-        ]
-      },
-      {
-        "id": "0100D440269E8000",
-        "name": "Farming Simulator 26: Nintendo Switch Edition",
-        "versions": [
-          "1.0.1.0"
-        ]
-      },
-      {
-        "id": "010070E022546000",
-        "name": "Fate/hollow ataraxia REMASTERED",
-        "versions": [
-          "1.0.2 b723"
-        ]
-      },
-      {
-        "id": "010023301E41C000",
-        "name": "Fate/stay night REMASTERED",
-        "versions": [
-          "1.4.1"
-        ]
-      },
-      {
-        "id": "01001C8016B4E000",
-        "name": "FIFA 23 Legacy Edition",
-        "versions": [
-          "1.0.3",
-          "1.0.0"
-        ]
-      },
-      {
-        "id": "0100AA201415C000",
-        "name": "FINAL FANTASY V",
-        "versions": [
-          "1.2.0_5"
-        ]
-      },
-      {
-        "id": "0100AA001415E000",
-        "name": "FINAL FANTASY VI",
-        "versions": [
-          "1.2.1_5"
-        ]
-      },
-      {
-        "id": "0100A5B00BDC6000",
-        "name": "FINAL FANTASY VII",
-        "versions": [
-          "1.0.3_5"
-        ]
-      },
-      {
-        "id": "01008B900DC0A000",
-        "name": "FINAL FANTASY VIII Remastered",
-        "versions": [
-          "1.0.1_5"
-        ]
-      },
-      {
-        "id": "0100073011382000",
-        "name": "Fitness Boxing 2: Rhythm & Exercise",
-        "versions": [
-          "1.2.0"
-        ]
-      },
-      {
-        "id": "0100B1C0249B4000",
-        "name": "Frostpunk",
-        "versions": [
-          "1.0.1"
-        ]
-      },
-      {
-        "id": "010012F017576000",
-        "name": "Game Boy Advance \u2013 Nintendo Classics",
-        "versions": [
-          "3.2.0"
-        ]
-      },
-      {
-        "id": "0100C62011050000",
-        "name": "Game Boy \u2013 Nintendo Classics",
-        "versions": [
-          "3.1.0"
-        ]
-      },
-      {
-        "id": "0100C3C012718000",
-        "name": "Grand Theft Auto III \u2013 The Definitive Edition",
-        "versions": [
-          "1.0.8"
-        ]
-      },
-      {
-        "id": "010065A014024000",
-        "name": "Grand Theft Auto: San Andreas \u2013 The Definitive Edition",
-        "versions": [
-          "1.0.8"
-        ]
-      },
-      {
-        "id": "0100182014022000",
-        "name": "Grand Theft Auto: Vice City \u2013 The Definitive Edition",
-        "versions": [
-          "1.0.8"
-        ]
-      },
-      {
-        "id": "0100B6800B5C8000",
-        "name": "Graveyard Keeper",
-        "versions": [
-          "1.0.0.4633"
-        ]
-      },
-      {
-        "id": "0100005027A18000",
-        "name": "Graveyard Keeper 2",
-        "versions": [
-          "1.0.5"
-        ]
-      },
-      {
-        "id": "0100453012FEA000",
-        "name": "Green Hell",
-        "versions": [
-          "1.0"
-        ]
-      },
-      {
-        "id": "0100DC800A602000",
-        "name": "GRID Autosport",
-        "versions": [
-          "1.10.1_70328"
-        ]
-      },
-      {
-        "id": "0100F300169B6000",
-        "name": "GRIME",
-        "versions": [
-          "1.3.9"
-        ]
-      },
-      {
-        "id": "010003402954C000",
-        "name": "GRIME II",
-        "versions": [
-          "1.3.19000"
-        ]
-      },
-      {
-        "id": "01007E100456C000",
-        "name": "Guacamelee! 2",
-        "versions": [
-          "1.0.4"
-        ]
-      },
-      {
-        "id": "01003620068EA000",
-        "name": "Hand of Fate 2",
-        "versions": [
-          "1.0.5"
-        ]
-      },
-      {
-        "id": "0100F7E00C70E000",
-        "name": "Hogwarts Legacy",
-        "versions": [
-          "1.0.5"
-        ]
-      },
-      {
-        "id": "0100001019F6E000",
-        "name": "Horizon Chase 2",
-        "versions": [
-          "1.6.9"
-        ]
-      },
-      {
-        "id": "0100BC60099FE000",
-        "name": "Iconoclasts",
-        "versions": [
-          "1.15p"
-        ]
-      },
-      {
-        "id": "01004A600EC0A000",
-        "name": "Immortals Fenyx Rising",
-        "versions": [
-          "1.3.4"
-        ]
-      },
-      {
-        "id": "0100D2D009028000",
-        "name": "INSIDE",
-        "versions": [
-          "1.0.3"
-        ]
-      },
-      {
-        "id": "010092A0172E4000",
-        "name": "It Takes Two",
-        "versions": [
-          "1.0.3"
-        ]
-      },
-      {
-        "id": "010017A0128C4000",
-        "name": "JoJo's Bizarre Adventure: All-Star Battle R",
-        "versions": [
-          "2.3.3"
-        ]
-      },
-      {
-        "id": "010090C022978000",
-        "name": "KINGDOM HEARTS - HD 1.5+2.5 ReMIX -",
-        "versions": [
-          "1.0.0"
-        ]
-      },
-      {
-        "id": "04004D300C5AE001",
-        "name": "Kirby and the Forgotten Land \u2013 Nintendo Switch 2 Edition + Star-Crossed World",
-        "versions": [
-          "1.1.0"
-        ]
-      },
-      {
-        "id": "0100A8E016236000",
-        "name": "Kirby's Dream Buffet",
-        "versions": [
-          "1.0.0",
-          "1.0.0a"
-        ]
-      },
-      {
-        "id": "0100830004FB6000",
-        "name": "L.A. Noire",
-        "versions": [
-          "1.2"
-        ]
-      },
-      {
-        "id": "01003A30012C0000",
-        "name": "LEGO\u00ae CITY UNDERCOVER",
-        "versions": [
-          "1.0.2"
-        ]
-      },
-      {
-        "id": "010052A00B5D2000",
-        "name": "LEGO Harry Potter Collection",
-        "versions": [
-          "1.0.1"
-        ]
-      },
-      {
-        "id": "01006F600FFC8000",
-        "name": "LEGO\u00ae MARVEL Super Heroes",
-        "versions": [
-          "1.0.1"
-        ]
-      },
-      {
-        "id": "010042D00D900000",
-        "name": "LEGO\u00ae Star Wars\u2122: The Skywalker Saga",
-        "versions": [
-          "1.10.0"
-        ]
-      },
-      {
-        "id": "0100E7A019246000",
-        "name": "Library Of Ruina",
-        "versions": [
-          "1.03"
-        ]
-      },
-      {
-        "id": "01002FC00412C000",
-        "name": "Little Nightmares",
-        "versions": [
-          "1.0.4"
-        ]
-      },
-      {
-        "id": "010097100EDD6000",
-        "name": "Little Nightmares II",
-        "versions": [
-          "1.4"
-        ]
-      },
-      {
-        "id": "010066101A55A000",
-        "name": "Little Nightmares III",
-        "versions": [
-          "1.2.2"
-        ]
-      },
-      {
-        "id": "0100D2C024D06000",
-        "name": "Love Is All Around 2",
-        "versions": [
-          "1.16.0.223"
-        ]
-      },
-      {
-        "id": "0100748009A28000",
-        "name": "Manual Samuel",
-        "versions": [
-          "1.0.0"
-        ]
-      },
-      {
-        "id": "010019401051C000",
-        "name": "Mario Strikers: Battle League",
-        "versions": [
-          "1.3.2"
-        ]
-      },
-      {
-        "id": "01002D4007AE0000",
-        "name": "Mega Man Legacy Collection",
-        "versions": [
-          "1.0.3"
-        ]
-      },
-      {
-        "id": "010099801C4FA000",
-        "name": "METAL GEAR SOLID: Peace Walker - Master Collection Version",
-        "versions": [
-          "1.3.0"
-        ]
-      },
-      {
-        "id": "0100C6F01C4F8000",
-        "name": "METAL GEAR SOLID: Peace Walker - Master Collection Version (Japan)",
-        "versions": [
-          "1.3.0"
-        ]
-      },
-      {
-        "id": "0100D4900E82C000",
-        "name": "Metro 2033 Redux",
-        "versions": [
-          "1.0.0"
-        ]
-      },
-      {
-        "id": "01006C100EC08000",
-        "name": "Minecraft Dungeons",
-        "versions": [
-          "1.17.0.0"
-        ]
-      },
-      {
-        "id": "0100D71004694000",
-        "name": "Minecraft for Nintendo Switch",
-        "versions": [
-          "1.26.62"
-        ]
-      },
-      {
-        "id": "01007C6012CC8000",
-        "name": "Minecraft Legends",
-        "versions": [
-          "1.18.19068.0"
-        ]
-      },
-      {
-        "id": "01006BD001E06000",
-        "name": "Minecraft: Nintendo Switch Edition",
-        "versions": [
-          "1.0.17"
-        ]
-      },
-      {
-        "id": "01000D3015088000",
-        "name": "Mini Motorways",
-        "versions": [
-          "1.22"
-        ]
-      },
-      {
-        "id": "01000A001E978000",
-        "name": "MIO: Memories in Orbit",
-        "versions": [
-          "1.2.0.0"
-        ]
-      },
-      {
-        "id": "0100A3E015E2C000",
-        "name": "MIYAMOTO",
-        "versions": [
-          "1.0.0"
-        ]
-      },
-      {
-        "id": "01006F7001D10000",
-        "name": "Monster Boy and the Cursed Kingdom",
-        "versions": [
-          "1.0.5"
-        ]
-      },
-      {
-        "id": "0100A0D02127E000",
-        "name": "Monument Valley",
-        "versions": [
-          "1.0.643"
-        ]
-      },
-      {
-        "id": "010078C021280000",
-        "name": "Monument Valley 2",
-        "versions": [
-          "1.0.385"
-        ]
-      },
-      {
-        "id": "0100EC70226F0000",
-        "name": "Monument Valley 3",
-        "versions": [
-          "1.5.20461"
-        ]
-      },
-      {
-        "id": "0100F2200C984000",
-        "name": "Mortal Kombat 11",
-        "versions": [
-          "1.0.26"
-        ]
-      },
-      {
-        "id": "01006BB00800A000",
-        "name": "NARUTO SHIPPUDEN\u2122: Ultimate Ninja\u00ae STORM 3 Full Burst",
-        "versions": [
-          "1.0.1"
-        ]
-      },
-      {
-        "id": "01003F800CF5C000",
-        "name": "NARUTO SHIPPUDEN: ULTIMATE NINJA STORM 4 ROAD TO BORUTO",
-        "versions": [
-          "1.1.0"
-        ]
-      },
-      {
-        "id": "0100D2D0190A4000",
-        "name": "NARUTO X BORUTO Ultimate Ninja STORM CONNECTIONS",
-        "versions": [
-          "1.7.1"
-        ]
-      },
-      {
-        "id": "0100CBF022E18000",
-        "name": "NBA 2K26",
-        "versions": [
-          "1.10"
-        ]
-      },
-      {
-        "id": "0100918018510000",
-        "name": "NEEDY STREAMER OVERLOAD",
-        "versions": [
-          "1.4.0"
-        ]
-      },
-      {
-        "id": "0100921006A04000",
-        "name": "Night in the Woods",
-        "versions": [
-          "1.0.2"
-        ]
-      },
-      {
-        "id": "01002AF014F4C000",
-        "name": "NINJA GAIDEN 3: Razor's Edge",
-        "versions": [
-          "1.0.1"
-        ]
-      },
-      {
-        "id": "0100781020710000",
-        "name": "NINJA GAIDEN: Ragebound",
-        "versions": [
-          "1.0.7"
-        ]
-      },
-      {
-        "id": "0100E2F014F46000",
-        "name": "NINJA GAIDEN \u03a3",
-        "versions": [
-          "1.0.4"
-        ]
-      },
-      {
-        "id": "0100696014F4A000",
-        "name": "NINJA GAIDEN \u03a32",
-        "versions": [
-          "1.0.2"
-        ]
-      },
-      {
-        "id": "0100BE7013E06000",
-        "name": "Ni no Kuni II: Revenant Kingdom PRINCE\u2019S EDITION",
-        "versions": [
-          "1.10"
-        ]
-      },
-      {
-        "id": "0100C9A00ECE6000",
-        "name": "Nintendo 64 \u2013 Nintendo Classics",
-        "versions": [
-          "4.2.0"
-        ]
-      },
-      {
-        "id": "0100D870045B6000",
-        "name": "Nintendo Entertainment System \u2013 Nintendo Classics",
-        "versions": [
-          "9.1.0"
-        ]
-      },
-      {
-        "id": "040057C02159A000",
-        "name": "Nintendo Switch 2 Welcome Tour",
-        "versions": [
-          "?"
-        ]
-      },
-      {
-        "id": "0100D2F00D5C0000",
-        "name": "Nintendo Switch Sports",
-        "versions": [
-          "1.5.0"
-        ]
-      },
-      {
-        "id": "01007D7001D0E000",
-        "name": "Oceanhorn",
-        "versions": [
-          "1.0.1"
-        ]
-      },
-      {
-        "id": "01006CB010840000",
-        "name": "Oceanhorn 2: Knights of the Lost Realm",
-        "versions": [
-          "1.1"
-        ]
-      },
-      {
-        "id": "0100BE1025DA8000",
-        "name": "Opus Magnum: Complete Edition",
-        "versions": [
-          "1.4.1"
-        ]
-      },
-      {
-        "id": "01003DC0144B6000",
-        "name": "Outer Wilds",
-        "versions": [
-          "1.1.15.1027"
-        ]
-      },
-      {
-        "id": "01006FD0080B2000",
-        "name": "Overcooked! 2",
-        "versions": [
-          "1.0.19"
-        ]
-      },
-      {
-        "id": "0100F28011892000",
-        "name": "Overcooked! All You Can Eat",
-        "versions": [
-          "1.0.12"
-        ]
-      },
-      {
-        "id": "01009B900401E000",
-        "name": "Overcooked! Special Edition",
-        "versions": [
-          "1.1.1"
-        ]
-      },
-      {
-        "id": "0100FA801DB0A000",
-        "name": "PARANORMASIGHT: The Mermaid's Curse",
-        "versions": [
-          "1.1.1"
-        ]
-      },
-      {
-        "id": "01006E5019C5A000",
-        "name": "PARANORMASIGHT: The Seven Mysteries of Honjo",
-        "versions": [
-          "1.2"
-        ]
-      },
-      {
-        "id": "010036F01AE9E000",
-        "name": "Pentiment",
-        "versions": [
-          "1.3.2"
-        ]
-      },
-      {
-        "id": "0100DCD01525A000",
-        "name": "Persona 3 Portable",
-        "versions": [
-          "1.0.2"
-        ]
-      },
-      {
-        "id": "0100801011C3E000",
-        "name": "Persona 5 Strikers",
-        "versions": [
-          "1.0.0"
-        ]
-      },
-      {
-        "id": "010087701B092000",
-        "name": "Persona 5 Tactica",
-        "versions": [
-          "1.1.0"
-        ]
-      },
-      {
-        "id": "0100CB000A142000",
-        "name": "Phoenix Wright: Ace Attorney Trilogy",
-        "versions": [
-          "1.1.0"
-        ]
-      },
-      {
-        "id": "01008C50239BE000",
-        "name": "Plants vs. Zombies: Replanted for Nintendo Switch\u2122",
-        "versions": [
-          "1.5.1"
-        ]
-      },
-      {
-        "id": "0100554023408000",
-        "name": "Pok\u00e9mon FireRed Version",
-        "versions": [
-          "1.0.0"
-        ]
-      },
-      {
-        "id": "010008C01E742000",
-        "name": "Pok\u00e9mon Friends",
-        "versions": [
-          "1.1.5"
-        ]
-      },
-      {
-        "id": "010034D02340E000",
-        "name": "Pok\u00e9mon LeafGreen Version",
-        "versions": [
-          "1.0.0"
-        ]
-      },
-      {
-        "id": "0100187003A36000",
-        "name": "Pok\u00e9mon: Let's Go, Eevee!",
-        "versions": [
-          "1.0.2"
-        ]
-      },
-      {
-        "id": "010003F003A34000",
-        "name": "Pok\u00e9mon: Let's Go, Pikachu!",
-        "versions": [
-          "1.0.2"
-        ]
-      },
-      {
-        "id": "010018E011D92000",
-        "name": "Pok\u00e9mon Shining Pearl",
-        "versions": [
-          "1.3.0"
-        ]
-      },
-      {
-        "id": "0100B3F000BE2000",
-        "name": "POKK\u00c9N TOURNAMENT DX",
-        "versions": [
-          "1.3.3"
-        ]
-      },
-      {
-        "id": "01005FF002E2A000",
-        "name": "Rayman Legends: Definitive Edition",
-        "versions": [
-          "1.2"
-        ]
-      },
-      {
-        "id": "040000B0196AA000",
-        "name": "Red Dead Redemption: Nintendo Switch 2 Edition",
-        "versions": [
-          "v458752"
-        ]
-      },
-      {
-        "id": "010050F00BC1A000",
-        "name": "Resident Evil",
-        "versions": [
-          "1.0.0"
-        ]
-      },
-      {
-        "id": "0100EA300DE6E000",
-        "name": "R\u00e9ussir : Code de la route",
-        "versions": [
-          "1.0.1"
-        ]
-      },
-      {
-        "id": "01000B20117B8000",
-        "name": "Re:ZERO -Starting Life in Another World- The Prophecy of the Throne",
-        "versions": [
-          "1.0.0"
-        ]
-      },
-      {
-        "id": "0100D800117F4000",
-        "name": "Re:ZERO -Starting Life in Another World- The Prophecy of the Throne",
-        "versions": [
-          "1.0.2"
-        ]
-      },
-      {
-        "id": "0100AAA00ACBE000",
-        "name": "Risk of Rain",
-        "versions": [
-          "1.0.3"
-        ]
-      },
-      {
-        "id": "010076D00E4BA000",
-        "name": "Risk of Rain 2",
-        "versions": [
-          "1.4.1"
-        ]
-      },
-      {
-        "id": "0100D1801A0F4000",
-        "name": "Risk of Rain Returns",
-        "versions": [
-          "1.0.5"
-        ]
-      },
-      {
-        "id": "010069C00401A000",
-        "name": "RIVE: Ultimate Edition",
-        "versions": [
-          "1.22"
-        ]
-      },
-      {
-        "id": "0100CD4012DCA000",
-        "name": "ROMANCE OF THE THREE KINGDOMS XIV with Power-Up Kit (Asia)",
-        "versions": [
-          "1.1.1"
-        ]
-      },
-      {
-        "id": "010045301B86C000",
-        "name": "Romancing SaGa 2: Revenge of the Seven",
-        "versions": [
-          "1.1.0"
-        ]
-      },
-      {
-        "id": "0100D0400D27A000",
-        "name": "Romancing SaGa 3",
-        "versions": [
-          "1.0.2"
-        ]
-      },
-      {
-        "id": "0100E000191B4000",
-        "name": "Rune Factory 3 Special",
-        "versions": [
-          "1.0.4"
-        ]
-      },
-      {
-        "id": "01003AF0200B0000",
-        "name": "Rune Factory: Guardians of Azuma",
-        "versions": [
-          "1.1.4"
-        ]
-      },
-      {
-        "id": "0100D5501857E000",
-        "name": "Sam & Max: The Devil's Playhouse",
-        "versions": [
-          "1.8.0"
-        ]
-      },
-      {
-        "id": "01000AA018F24000",
-        "name": "SANABI",
-        "versions": [
-          "1.0.11"
-        ]
-      },
-      {
-        "id": "010055700CEA8000",
-        "name": "SD GUNDAM G GENERATION CROSS RAYS",
-        "versions": [
-          "1.6.3"
-        ]
-      },
-      {
-        "id": "0100B3C014BDA000",
-        "name": "SEGA Genesis \u2013 Nintendo Switch Online",
-        "versions": [
-          "3.1.1"
-        ]
-      },
-      {
-        "id": "0100F7300B24E000",
-        "name": "Sega Mega Drive Classics",
-        "versions": [
-          "1.0.2"
-        ]
-      },
-      {
-        "id": "01008310154C4000",
-        "name": "Shadowrun: Dragonfall - Director's Cut",
-        "versions": [
-          "1.3.0"
-        ]
-      },
-      {
-        "id": "0100C610154CA000",
-        "name": "Shadowrun: Hong Kong - Extended Edition",
-        "versions": [
-          "1.3.0"
-        ]
-      },
-      {
-        "id": "0100371013B3E000",
-        "name": "Shadowrun Returns",
-        "versions": [
-          "1.3.0"
-        ]
-      },
-      {
-        "id": "0100430013120000",
-        "name": "Shantae",
-        "versions": [
-          "1.0.1"
-        ]
-      },
-      {
-        "id": "010031101D400000",
-        "name": "Shantae Advance: Risky Revolution",
-        "versions": [
-          "1.0.925387"
-        ]
-      },
-      {
-        "id": "0100AE0003424000",
-        "name": "Shantae: Half-Genie Hero",
-        "versions": [
-          "1.05"
-        ]
-      },
-      {
-        "id": "0100ADA012370000",
-        "name": "Shantae: Risky's Revenge - Director's Cut",
-        "versions": [
-          "1.01"
-        ]
-      },
-      {
-        "id": "010049901D704000",
-        "name": "Shin chan: Shiro and the Coal Town",
-        "versions": [
-          "1.0.2"
-        ]
-      },
-      {
-        "id": "010046701B488000",
-        "name": "SHINOBI: Art of Vengeance",
-        "versions": [
-          "1.21"
-        ]
-      },
-      {
-        "id": "0100B62017E68000",
-        "name": "Shovel Knight Dig",
-        "versions": [
-          "2.0.3"
-        ]
-      },
-      {
-        "id": "010057D0021E8000",
-        "name": "Shovel Knight: Treasure Trove",
-        "versions": [
-          "4.2"
-        ]
-      },
-      {
-        "id": "010044500C182000",
-        "name": "Sid Meier's Civilization VI",
-        "versions": [
-          "1.2.19"
-        ]
-      },
-      {
-        "id": "0100C3601518C000",
-        "name": "Sid Meier's Civilization VII",
-        "versions": [
-          "1.5.0.1"
-        ]
-      },
-      {
-        "id": "01007B5017A12000",
-        "name": "Sifu",
-        "versions": [
-          "0.1"
-        ]
-      },
-      {
-        "id": "010026300BA4A000",
-        "name": "Slay the Spire",
-        "versions": [
-          "1.0"
-        ]
-      },
-      {
-        "id": "0100FBD013AB6000",
-        "name": "SnowRunner",
-        "versions": [
-          "1.0.42"
-        ]
-      },
-      {
-        "id": "0100111004460000",
-        "name": "SONIC FORCES",
-        "versions": [
-          "1.1.0"
-        ]
-      },
-      {
-        "id": "01001270012B6000",
-        "name": "SONIC FORCES",
-        "versions": [
-          "1.1.0"
-        ]
-      },
-      {
-        "id": "01004AD014BF0000",
-        "name": "Sonic Frontiers",
-        "versions": [
-          "1.4.1"
-        ]
-      },
-      {
-        "id": "01006E001823C000",
-        "name": "Sonic Racing: CrossWorlds",
-        "versions": [
-          "1.41"
-        ]
-      },
-      {
-        "id": "01005EA01C0FC000",
-        "name": "SONIC X SHADOW GENERATIONS",
-        "versions": [
-          "1.10"
-        ]
-      },
-      {
-        "id": "01008F2005154000",
-        "name": "South Park: The Fractured But Whole",
-        "versions": [
-          "1.05"
-        ]
-      },
-      {
-        "id": "010095300B6A4000",
-        "name": "South Park: The Stick of Truth",
-        "versions": [
-          "1.01"
-        ]
-      },
-      {
-        "id": "01007EC013ABC000",
-        "name": "Spelunky 2",
-        "versions": [
-          "1.28.0"
-        ]
-      },
-      {
-        "id": "01003BC0000A0000",
-        "name": "Splatoon 2",
-        "versions": [
-          "5.5.2"
-        ]
-      },
-      {
-        "id": "0100C2500FC20000",
-        "name": "Splatoon 3",
-        "versions": [
-          "12.0.0"
-        ]
-      },
-      {
-        "id": "0100A0902789A000",
-        "name": "SpongeBob SquarePants: Titans of the Tide",
-        "versions": [
-          "1.4.0"
-        ]
-      },
-      {
-        "id": "01002CC003FE6000",
-        "name": "Starlink: Battle for Atlas",
-        "versions": [
-          "1.0.6"
-        ]
-      },
-      {
-        "id": "0100EBF00E702000",
-        "name": "STAR OCEAN First Departure R",
-        "versions": [
-          "1.0.0"
-        ]
-      },
-      {
-        "id": "010065301A2E0000",
-        "name": "Star Ocean: The Second Story R",
-        "versions": [
-          "1.1.0"
-        ]
-      },
-      {
-        "id": "010040701B948000",
-        "name": "STAR WARS\u2122: Battlefront Classic Collection",
-        "versions": [
-          "1.0.4"
-        ]
-      },
-      {
-        "id": "010025801CEA8000",
-        "name": "stitch.",
-        "versions": [
-          "1.2"
-        ]
-      },
-      {
-        "id": "0100ED400EEC2000",
-        "name": "STORY OF SEASONS: Friends of Mineral Town",
-        "versions": [
-          "1.0.5"
-        ]
-      },
-      {
-        "id": "0100DAE01E4C8000",
-        "name": "STORY OF SEASONS: Grand Bazaar",
-        "versions": [
-          "1.5.0"
-        ]
-      },
-      {
-        "id": "010075101EF84000",
-        "name": "Stray",
-        "versions": [
-          "1.6.0"
-        ]
-      },
-      {
-        "id": "0100B87017D94000",
-        "name": "SUPER BOMBERMAN R 2",
-        "versions": [
-          "1.3.1"
-        ]
-      },
-      {
-        "id": "0100277011F1A000",
-        "name": "Super Mario Bros. 35",
-        "versions": [
-          "1.0.2"
-        ]
-      },
-      {
-        "id": "040015100B514001",
-        "name": "Super Mario Bros. Wonder \u2013 Nintendo Switch 2 Edition + Meetup in Bellabel Park",
-        "versions": [
-          "1.2.1"
-        ]
-      },
-      {
-        "id": "010036B0034E4000",
-        "name": "Super Mario Party",
-        "versions": [
-          "1.1.0"
-        ]
-      },
-      {
-        "id": "010001701248C000",
-        "name": "Super Monkey Ball Banana Mania",
-        "versions": [
-          "1.0.4"
-        ]
-      },
-      {
-        "id": "01008D300C50C000",
-        "name": "Super Nintendo Entertainment System \u2013 Nintendo Classics",
-        "versions": [
-          "6.0.0"
-        ]
-      },
-      {
-        "id": "0100E12013C1A000",
-        "name": "Tactics Ogre: Reborn",
-        "versions": [
-          "1.0.6"
-        ]
-      },
-      {
-        "id": "010006E0230AC000",
-        "name": "Tales of Eternia Remastered",
-        "versions": [
-          "2.0.0",
-          "2.1.0"
-        ]
-      },
-      {
-        "id": "0100FE701475A000",
-        "name": "Teenage Mutant Ninja Turtles: Shredder's Revenge",
-        "versions": [
-          "1.0.9"
-        ]
-      },
-      {
-        "id": "01005CF01E784000",
-        "name": "Teenage Mutant Ninja Turtles: Splintered Fate",
-        "versions": [
-          "2.1.1"
-        ]
-      },
-      {
-        "id": "0100DE501433A000",
-        "name": "Tetris\u00ae Effect: Connected",
-        "versions": [
-          "1.0.0"
-        ]
-      },
-      {
-        "id": "0100FAA020246000",
-        "name": "Tetris\u00ae Forever",
-        "versions": [
-          "1.0.7"
-        ]
-      },
-      {
-        "id": "01000A10041EA000",
-        "name": "The Elder Scrolls V: Skyrim",
-        "versions": [
-          "1.1.404.0"
-        ]
-      },
-      {
-        "id": "0100B620139D8000",
-        "name": "The Game Of Life 2",
-        "versions": [
-          "1.0.2"
-        ]
-      },
-      {
-        "id": "010012B020FDA000",
-        "name": "the Game Of Life for Nintendo Switch",
-        "versions": [
-          "1.1.1"
-        ]
-      },
-      {
-        "id": "01001920156C2000",
-        "name": "The Legend of Heroes: Trails from Zero",
-        "versions": [
-          "1.5.8"
-        ]
-      },
-      {
-        "id": "01008CB0156BC000",
-        "name": "The Legend of Heroes: Trails into Reverie",
-        "versions": [
-          "1.0.4"
-        ]
-      },
-      {
-        "id": "01003B4015BE4000",
-        "name": "The Sokoban",
-        "versions": [
-          "1.0.0"
-        ]
-      },
-      {
-        "id": "010092A00D43C000",
-        "name": "The Talos Principle",
-        "versions": [
-          "1.0.2"
-        ]
-      },
-      {
-        "id": "0100E67012924000",
-        "name": "The Witcher 3: Wild Hunt",
-        "versions": [
-          "4.04b"
-        ]
-      },
-      {
-        "id": "0100A0800E9C4000",
-        "name": "The Witcher 3: Wild Hunt \u2014 Complete Edition",
-        "versions": [
-          "4.04b"
-        ]
-      },
-      {
-        "id": "040012F028BC2000",
-        "name": "The Witcher 3: Wild Hunt \u2014 Nintendo Switch 2 Edition",
-        "versions": [
-          "5.01"
-        ]
-      },
-      {
-        "id": "0100C1500B82E000",
-        "name": "The World Ends with You -Final Remix-",
-        "versions": [
-          "1.0.0"
-        ]
-      },
-      {
-        "id": "0100E910103B4000",
-        "name": "Thronebreaker: The Witcher Tales",
-        "versions": [
-          "1.0.2"
-        ]
-      },
-      {
-        "id": "010081D01E246000",
-        "name": "Ticket To Ride",
-        "versions": [
-          "1.10.0"
-        ]
-      },
-      {
-        "id": "0100092021C80000",
-        "name": "Tomb Raider: Definitive Edition",
-        "versions": [
-          "1.0.4"
-        ]
-      },
-      {
-        "id": "010024601BB16000",
-        "name": "Tomb Raider I-III Remastered Starring Lara Croft",
-        "versions": [
-          "1.1.4"
-        ]
-      },
-      {
-        "id": "010051F0207B2000",
-        "name": "Tomodachi Life: Living the Dream",
-        "versions": [
-          "1.0.2"
-        ]
-      },
-      {
-        "id": "01002C9022770000",
-        "name": "Trails in the Sky 1st Chapter",
-        "versions": [
-          "1.0.6"
-        ]
-      },
-      {
-        "id": "01001E9023920000",
-        "name": "Trails in the Sky 1st Chapter (Asia)",
-        "versions": [
-          "1.0.6.1"
-        ]
-      },
-      {
-        "id": "010057A01E4D4000",
-        "name": "TSUKIHIME A piece of blue glass moon",
-        "versions": [
-          "1.0.2"
-        ]
-      },
-      {
-        "id": "0100CD701434C000",
-        "name": "Twelve Minutes",
-        "versions": [
-          "1.0.1"
-        ]
-      },
-      {
-        "id": "0100D4A012FF2000",
-        "name": "Two Point Campus",
-        "versions": [
-          "10.2.144623"
-        ]
-      },
-      {
-        "id": "010031200E044000",
-        "name": "Two Point Hospital",
-        "versions": [
-          "1.0.14"
-        ]
-      },
-      {
-        "id": "01007330027EE000",
-        "name": "ULTRA STREET FIGHTER II: The Final Challengers",
-        "versions": [
-          "1.1.1"
-        ]
-      },
-      {
-        "id": "0100F0E0136BE000",
-        "name": "Uncharted Waters IV with Power-Up Kit HD Version",
-        "versions": [
-          "1.0.2"
-        ]
-      },
-      {
-        "id": "01008F4014A74000",
-        "name": "UnMetal",
-        "versions": [
-          "1.2.0"
-        ]
-      },
-      {
-        "id": "010042C011476000",
-        "name": "Unrailed!",
-        "versions": [
-          "1.0.12"
-        ]
-      },
-      {
-        "id": "010082400BCC6000",
-        "name": "Untitled Goose Game",
+        "id": "0100026016320000",
+        "name": "River City Girls 2",
         "versions": [
           "1.1.2"
         ]
       },
       {
-        "id": "01005C600AC68000",
-        "name": "Valkyria Chronicles 4",
+        "id": "010002800B818000",
+        "name": "Velocity 2X",
         "versions": [
-          "1.0.0"
+          "1.0.10"
         ]
       },
       {
-        "id": "010040502453E000",
-        "name": "Vampire Crawlers",
+        "id": "01000500296CA000",
+        "name": "Cubic Cosmos",
         "versions": [
-          "v1.5.1"
+          "1.3"
         ]
       },
       {
-        "id": "010089A0197E4000",
-        "name": "Vampire Survivors",
+        "id": "010008501186E000",
+        "name": "Life is Strange: Before the Storm Remastered",
         "versions": [
-          "1.14.111"
+          "1.0"
         ]
       },
       {
-        "id": "010022D016030000",
-        "name": "Voice of Cards: The Beasts of Burden",
+        "id": "01000AD01F94A000",
+        "name": "Tony Hawk's\u2122 Pro Skater\u2122 3 + 4",
         "versions": [
-          "1.0.1"
+          "1.07"
         ]
       },
       {
-        "id": "0100C39012E2A000",
-        "name": "Voice of Cards: The Forsaken Maiden",
-        "versions": [
-          "1.0.3"
-        ]
-      },
-      {
-        "id": "010071400F836000",
-        "name": "Voice of Cards: The Isle Dragon Roars",
-        "versions": [
-          "1.0.3"
-        ]
-      },
-      {
-        "id": "01007CB025C58000",
-        "name": "Volcano Princess",
+        "id": "01000BA01D500000",
+        "name": "Touhou Mystia's Izakaya",
         "versions": [
           "1.0.2"
         ]
       },
       {
-        "id": "01000F0002BB6000",
-        "name": "Wargroove",
+        "id": "01000C0029156000",
+        "name": "Dicevaders",
         "versions": [
-          "2.1.7"
+          "1.0.1"
         ]
       },
       {
-        "id": "0100AD401A2F0000",
-        "name": "Wargroove 2",
+        "id": "010010A00A95E000",
+        "name": "Sayonara Wild Hearts",
         "versions": [
-          "1.2.12"
+          "1.3.3"
         ]
       },
       {
-        "id": "0100CAA026246000",
-        "name": "Warhammer Survivors",
+        "id": "010011600C946000",
+        "name": "Travis Strikes Again: No More Heroes",
         "versions": [
-          "1.0.0"
+          "1.2.1"
         ]
       },
       {
-        "id": "0100563010E0C000",
-        "name": "WarioWare: Get It Together!",
-        "versions": [
-          "1.0.0"
-        ]
-      },
-      {
-        "id": "010045B018EC2000",
-        "name": "WarioWare: Move It!",
-        "versions": [
-          "1.0.0"
-        ]
-      },
-      {
-        "id": "010038900DFE0000",
-        "name": "What Remains of Edith Finch",
-        "versions": [
-          "1.0.0"
-        ]
-      },
-      {
-        "id": "0100E05011350000",
-        "name": "Wingspan",
-        "versions": [
-          "1.7.723"
-        ]
-      },
-      {
-        "id": "0100751018DBA000",
-        "name": "WITCH ON THE HOLY NIGHT",
+        "id": "0100122023706000",
+        "name": "PICROSS S SNK CLASSICS \uff06 NEOGEO edition",
         "versions": [
           "1.0.3"
         ]
       },
       {
-        "id": "01009040091E0000",
-        "name": "Wolfenstein II: The New Colossus",
+        "id": "01001300232F4000",
+        "name": "OCTOPATH TRAVELER 0 (ASIA)",
         "versions": [
-          "1.2"
+          "1.0.5"
         ]
       },
       {
-        "id": "0100041018810000",
-        "name": "WRC Generations - The FIA WRC Official Game",
+        "id": "010013401ABDC000",
+        "name": "The Cosmic Wheel Sisterhood",
         "versions": [
-          "1.2.2"
+          "1.1.1"
         ]
       },
       {
-        "id": "0100D0B00FB74000",
-        "name": "XCOM 2 Collection",
+        "id": "010016101100A000",
+        "name": "The House in Fata Morgana - Dreams of the Revenants Edition",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "0100170008728000",
+        "name": "ACA NEOGEO THE KING OF FIGHTERS '97",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "0100183010F12000",
+        "name": "JUMP FORCE Deluxe Edition",
+        "versions": [
+          "1.08"
+        ]
+      },
+      {
+        "id": "01001A5014220000",
+        "name": "Atelier Lydie & Suelle: The Alchemists and the Mysterious Paintings DX",
         "versions": [
           "1.0.3"
         ]
       },
       {
-        "id": "0400E95004038001",
-        "name": "Xenoblade Chronicles 2 \u2013 Nintendo Switch 2 Edition",
+        "id": "01001C700873E000",
+        "name": "GOD EATER\u2122 3",
         "versions": [
-          "3.0.1"
+          "2.5.1"
         ]
       },
       {
-        "id": "0100C9F009F7A000",
-        "name": "Xenoblade Chronicles 2: Torna - The Golden Country",
+        "id": "01001CC00FA1A000",
+        "name": "Hatsune Miku: Project DIVA Mega Mix",
+        "versions": [
+          "1.0.6"
+        ]
+      },
+      {
+        "id": "01001D301B83A000",
+        "name": "Neva",
+        "versions": [
+          "1.3.4"
+        ]
+      },
+      {
+        "id": "01001DD020796000",
+        "name": "The Expanse: A Telltale Series - Deluxe Edition",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "0100204021538000",
+        "name": "King of Tokyo",
+        "versions": [
+          "1.1.5"
+        ]
+      },
+      {
+        "id": "0100210019428000",
+        "name": "Prince of Persia: The Lost Crown",
+        "versions": [
+          "1.4.2"
+        ]
+      },
+      {
+        "id": "010021101831E000",
+        "name": "Return to Monkey Island",
+        "versions": [
+          "1.1.1a"
+        ]
+      },
+      {
+        "id": "010021A0197BA000",
+        "name": "Picross S9",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "010021C000B6A000",
+        "name": "The Binding of Isaac: Afterbirth+",
+        "versions": [
+          "1.7.17"
+        ]
+      },
+      {
+        "id": "010023201421E000",
+        "name": "Atelier Firis: The Alchemist and the Mysterious Journey DX",
+        "versions": [
+          "1.0.4"
+        ]
+      },
+      {
+        "id": "010025901432A000",
+        "name": "Picross S6",
+        "versions": [
+          "1.3.1"
+        ]
+      },
+      {
+        "id": "010026501B4C6000",
+        "name": "Cricket 24",
+        "versions": [
+          "1.2.0"
+        ]
+      },
+      {
+        "id": "0100273013ECA000",
+        "name": "Summer Pockets REFLECTION BLUE",
+        "versions": [
+          "1.0.1"
+        ]
+      },
+      {
+        "id": "0100274004052000",
+        "name": "PAYDAY 2",
+        "versions": [
+          "1.1.0"
+        ]
+      },
+      {
+        "id": "010027F017B12000",
+        "name": "Inscryption",
+        "versions": [
+          "1.34.0"
+        ]
+      },
+      {
+        "id": "010029300E5C4000",
+        "name": "The Stanley Parable: Ultra Deluxe",
+        "versions": [
+          "1.10"
+        ]
+      },
+      {
+        "id": "010029600D56A000",
+        "name": "Katana ZERO",
+        "versions": [
+          "1.0.5"
+        ]
+      },
+      {
+        "id": "010029F01BA3E000",
+        "name": "Xuan Yuan Sword 7",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "01002AA026586000",
+        "name": "Maid of Salvation",
+        "versions": [
+          "1.1.3"
+        ]
+      },
+      {
+        "id": "01002CE017D26000",
+        "name": "Picross S8",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "01002D601ADBA000",
+        "name": "RAIDOU Remastered: The Mystery of the Soulless Army",
+        "versions": [
+          "1.10"
+        ]
+      },
+      {
+        "id": "01002EE01BAE0000",
+        "name": "I am an Airtraffic Controller AIRPORT HERO HANEDA ALLSTARS",
+        "versions": [
+          "1.0.10"
+        ]
+      },
+      {
+        "id": "01002FF008C24000",
+        "name": "Ring Fit Adventure",
+        "versions": [
+          "1.2.0"
+        ]
+      },
+      {
+        "id": "0100327005C94000",
+        "name": "Kentucky Route Zero: TV Edition",
+        "versions": [
+          "1.0.4"
+        ]
+      },
+      {
+        "id": "010035E0184E2000",
+        "name": "Gloomhaven",
+        "versions": [
+          "1.0.7.0"
+        ]
+      },
+      {
+        "id": "010036D01937E000",
+        "name": "Jack Jeanne",
+        "versions": [
+          "1.0.2"
+        ]
+      },
+      {
+        "id": "010037C01B982000",
+        "name": "Xuan Yuan Sword: Mists Beyond the Mountains",
+        "versions": [
+          "4.0.5"
+        ]
+      },
+      {
+        "id": "010037C022390000",
+        "name": "Hitman: Absolution",
+        "versions": [
+          "1.4_107768"
+        ]
+      },
+      {
+        "id": "01003A8019D74000",
+        "name": "R-Type Tactics I \u2022 II Cosmos",
+        "versions": [
+          "1.0.11"
+        ]
+      },
+      {
+        "id": "01003B200B372000",
+        "name": "Hyper Light Drifter - Special Edition",
+        "versions": [
+          "1.3.1"
+        ]
+      },
+      {
+        "id": "01003BD00CAAE000",
+        "name": "Wolfenstein: Youngblood",
+        "versions": [
+          "1.6"
+        ]
+      },
+      {
+        "id": "01003D90058FC000",
+        "name": "CrossCode",
+        "versions": [
+          "1.0.19"
+        ]
+      },
+      {
+        "id": "01003EC027CC8000",
+        "name": "Deep Rock Galactic: Survivor",
+        "versions": [
+          "1.0.3"
+        ]
+      },
+      {
+        "id": "01003EF007ABA000",
+        "name": "Minecraft: Story Mode - Season Two",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "0100416004C00000",
+        "name": "DOOM",
+        "versions": [
+          "1.4.1"
+        ]
+      },
+      {
+        "id": "01004240237F6000",
+        "name": "Biped 2",
         "versions": [
           "2.0.1"
         ]
       },
       {
-        "id": "0400FF500E34A001",
-        "name": "Xenoblade Chronicles: Definitive Edition \u2013 Nintendo Switch 2 Edition",
+        "id": "010042B015582000",
+        "name": "Spelunker HD Deluxe",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "010043B013C5C000",
+        "name": "NEO: The World Ends with You",
+        "versions": [
+          "1.03"
+        ]
+      },
+      {
+        "id": "010044700DEB0000",
+        "name": "Assassin\u2019s Creed The Rebel Collection",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "010044700DEB0001",
+        "name": "Assassin\u2019s Creed Rogue",
+        "versions": [
+          "1.0"
+        ]
+      },
+      {
+        "id": "010048200AFC2000",
+        "name": "ACA NEOGEO THE KING OF FIGHTERS 2001",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "010048701995E000",
+        "name": "Luigi's Mansion 2 HD",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "01004890117B2000",
+        "name": "A Short Hike",
+        "versions": [
+          "1.9.21.1"
+        ]
+      },
+      {
+        "id": "010048B026AE8000",
+        "name": "The Room Three",
+        "versions": [
+          "1.00"
+        ]
+      },
+      {
+        "id": "010049C0075F0000",
+        "name": "OPUS: The Day We Found Earth",
+        "versions": [
+          "3.1.0"
+        ]
+      },
+      {
+        "id": "01004C000AFDC000",
+        "name": "ACA NEOGEO METAL SLUG 5",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "01004D8020468000",
+        "name": "I am an Air Traffic Controller AIRPORT HERO Centrair 20TH ANNIVERSARY",
+        "versions": [
+          "1.0.7"
+        ]
+      },
+      {
+        "id": "01004FF021942000",
+        "name": "EA SPORTS FC 26",
+        "versions": [
+          "1.8b.4f9e"
+        ]
+      },
+      {
+        "id": "0100512005AD2000",
+        "name": "Atelier Lydie & Suelle: The Alchemists and the Mysterious Paintings",
+        "versions": [
+          "1.0.0",
+          "1.0.7"
+        ]
+      },
+      {
+        "id": "010051D00E3A4000",
+        "name": "Rune Factory 4 Special",
+        "versions": [
+          "1.0.1"
+        ]
+      },
+      {
+        "id": "010052002641E000",
+        "name": "Neon Abyss 2",
+        "versions": [
+          "1.0.2"
+        ]
+      },
+      {
+        "id": "0100522014E10000",
+        "name": "Islanders",
+        "versions": [
+          "1.0.1"
+        ]
+      },
+      {
+        "id": "0100522020894000",
+        "name": "ISLANDERS: New Shores",
+        "versions": [
+          "1.0.7"
+        ]
+      },
+      {
+        "id": "010052A01E9C0000",
+        "name": "ASTLIBRA Revision GAIDEN",
+        "versions": [
+          "1.0.6"
+        ]
+      },
+      {
+        "id": "0100538012496000",
+        "name": "Grindstone",
+        "versions": [
+          "1.1.35"
+        ]
+      },
+      {
+        "id": "010053B0117F8000",
+        "name": "Biped",
+        "versions": [
+          "1.1.0"
+        ]
+      },
+      {
+        "id": "0100543019CB0000",
+        "name": "Chants Of Sennaar",
+        "versions": [
+          "1.0.3"
+        ]
+      },
+      {
+        "id": "0100544020572000",
+        "name": "Atelier Yumia: The Alchemist of Memories & the Envisioned Land",
+        "versions": [
+          "1.2.1"
+        ]
+      },
+      {
+        "id": "010054E01D878000",
+        "name": "EA SPORTS FC 25",
+        "versions": [
+          "1.7e.e73a"
+        ]
+      },
+      {
+        "id": "010056500AD50000",
+        "name": "Rogue Legacy",
+        "versions": [
+          "1.0.1"
+        ]
+      },
+      {
+        "id": "010057D00B612000",
+        "name": "Into The Breach",
+        "versions": [
+          "1.2.88"
+        ]
+      },
+      {
+        "id": "0100582010AE0000",
+        "name": "Crysis 2 Remastered",
+        "versions": [
+          "1.3.0"
+        ]
+      },
+      {
+        "id": "0100583001DCA000",
+        "name": "ACA NEOGEO THE KING OF FIGHTERS '99",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "010059B017F9E000",
+        "name": "30XX",
+        "versions": [
+          "1.3.6"
+        ]
+      },
+      {
+        "id": "010059D020C26000",
+        "name": "MARVEL Cosmic Invasion",
+        "versions": [
+          "1.10"
+        ]
+      },
+      {
+        "id": "01005A901EE3E000",
+        "name": "Hyperdimension Neptunia Unlimited",
+        "versions": [
+          "1.03"
+        ]
+      },
+      {
+        "id": "01005B901F8EE000",
+        "name": "LEGO\u00ae Voyagers",
+        "versions": [
+          "1.1.0"
+        ]
+      },
+      {
+        "id": "01005D001AE48000",
+        "name": "Double Dragon Gaiden: Rise of the Dragons",
+        "versions": [
+          "1.0.15"
+        ]
+      },
+      {
+        "id": "010060F00AA70000",
+        "name": "The Walking Dead: The Final Season",
+        "versions": [
+          "1.0.3"
+        ]
+      },
+      {
+        "id": "0100623017A58000",
+        "name": "Alan Wake Remastered",
+        "versions": [
+          "1.0.1"
+        ]
+      },
+      {
+        "id": "010063B012DC6000",
+        "name": "SHIN MEGAMI TENSEI V",
+        "versions": [
+          "1.0.2"
+        ]
+      },
+      {
+        "id": "0100650018FE0000",
+        "name": "Kingdom Come: Deliverance - Royal Edition",
+        "versions": [
+          "1.9.6H"
+        ]
+      },
+      {
+        "id": "010065D018172000",
+        "name": "Moving Out 2",
+        "versions": [
+          "1.3.315"
+        ]
+      },
+      {
+        "id": "0100665017A3A000",
+        "name": "The Room 2",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "0100670014482000",
+        "name": "Assassin\u2019s Creed\u00ae The Ezio Collection",
+        "versions": [
+          "1.3"
+        ]
+      },
+      {
+        "id": "0100670014482001",
+        "name": "Assassin\u2019s Creed Brotherhood",
+        "versions": [
+          "1.3"
+        ]
+      },
+      {
+        "id": "0100670014482002",
+        "name": "Assassin\u2019s Creed Revelations",
+        "versions": [
+          "1.3"
+        ]
+      },
+      {
+        "id": "0100670014482003",
+        "name": "Assassin\u2019s Creed Revelations \u2014 The Lost Archive",
+        "versions": [
+          "1.3"
+        ]
+      },
+      {
+        "id": "010067300E024000",
+        "name": "Super Mega Baseball 3",
+        "versions": [
+          "1.8.0"
+        ]
+      },
+      {
+        "id": "010067E01198A000",
+        "name": "Biped",
         "versions": [
           "2.0.0"
+        ]
+      },
+      {
+        "id": "010068B0185E8000",
+        "name": "Richman 4 Fun",
+        "versions": [
+          "1.8"
+        ]
+      },
+      {
+        "id": "010069301E220000",
+        "name": "MARVEL vs. CAPCOM Fighting Collection: Arcade Classics",
+        "versions": [
+          "1.0.4"
+        ]
+      },
+      {
+        "id": "01006A300BA2C000",
+        "name": "Umineko When They Cry Saku: Symphony of Catbox and Dreams",
+        "versions": [
+          "1.0.3"
+        ]
+      },
+      {
+        "id": "01006B0016AD6000",
+        "name": "Taiko no Tatsujin: Rhythm Festival",
+        "versions": [
+          "7.0.0"
+        ]
+      },
+      {
+        "id": "01006B601380E000",
+        "name": "Kirby\u2019s Return to Dream Land Deluxe",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "01006BE029808000",
+        "name": "ZENONIA 1",
+        "versions": [
+          "1.1.1"
+        ]
+      },
+      {
+        "id": "01006C5015E84000",
+        "name": "Disco Elysium - The Final Cut",
+        "versions": [
+          "1.0.13"
+        ]
+      },
+      {
+        "id": "01006C70146A2000",
+        "name": "Child of Light Ultimate Edition + Valiant Hearts: The Great War",
+        "versions": [
+          "1.0"
+        ]
+      },
+      {
+        "id": "01006C70146A2001",
+        "name": "Child of Light Ultimate Edition",
+        "versions": [
+          "1.0"
+        ]
+      },
+      {
+        "id": "01006C70146A2002",
+        "name": "Valiant Hearts: The Great War",
+        "versions": [
+          "1.0"
+        ]
+      },
+      {
+        "id": "01006D00241E6000",
+        "name": "Unrailed 2: Back on Track",
+        "versions": [
+          "v1032.4e57e661"
+        ]
+      },
+      {
+        "id": "01006F0004FB4000",
+        "name": "ACA NEOGEO THE KING OF FIGHTERS '96",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "01006F40119B6000",
+        "name": "Cultist Simulator: Initiate Edition",
+        "versions": [
+          "1.0"
+        ]
+      },
+      {
+        "id": "01006F900BF8E000",
+        "name": "Everybody 1-2-Switch!",
+        "versions": [
+          "1.0.1"
+        ]
+      },
+      {
+        "id": "0100701015846000",
+        "name": "Unpacking",
+        "versions": [
+          "2.01"
+        ]
+      },
+      {
+        "id": "010071400F204000",
+        "name": "No More Heroes 2: Desperate Struggle",
+        "versions": [
+          "1.2.0"
+        ]
+      },
+      {
+        "id": "010071800BA98000",
+        "name": "Darksiders II Deathinitive Edition",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "010071F0143EA000",
+        "name": "Fire Emblem Warriors: Three Hopes",
+        "versions": [
+          "1.0.2"
+        ]
+      },
+      {
+        "id": "010072000BD32000",
+        "name": "WORLD OF FINAL FANTASY MAXIMA",
+        "versions": [
+          "1.0.1"
+        ]
+      },
+      {
+        "id": "01007200201C8000",
+        "name": "Stella of The End",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "010073C01AF34000",
+        "name": "LEGO\u00ae Horizon Adventures\u2122",
+        "versions": [
+          "1.4.0"
+        ]
+      },
+      {
+        "id": "0100744001588000",
+        "name": "Cars 3: Driven to Win",
+        "versions": [
+          "1.0.2"
+        ]
+      },
+      {
+        "id": "0100755017EE0000",
+        "name": "FANTASY LIFE i: The Girl Who Steals Time",
+        "versions": [
+          "2.1.2"
+        ]
+      },
+      {
+        "id": "01007740160D4000",
+        "name": "DUSK",
+        "versions": [
+          "1.02"
+        ]
+      },
+      {
+        "id": "010079400BEE0000",
+        "name": "The Room",
+        "versions": [
+          "1.1"
+        ]
+      },
+      {
+        "id": "010079701C15C000",
+        "name": "Eigengrau",
+        "versions": [
+          "1.3.4"
+        ]
+      },
+      {
+        "id": "01007C600EB42000",
+        "name": "No More Heroes 3",
+        "versions": [
+          "1.1.1"
+        ]
+      },
+      {
+        "id": "01007DA0134C0000",
+        "name": "Rogue Legacy 2",
+        "versions": [
+          "1.2.2"
+        ]
+      },
+      {
+        "id": "01007E301AA90000",
+        "name": "Professor Layton and the New World of Steam",
+        "versions": [
+          "1.0.1"
+        ]
+      },
+      {
+        "id": "01007FB013B10000",
+        "name": "Alba",
+        "versions": [
+          "1.2.3"
+        ]
+      },
+      {
+        "id": "01007FC00206E000",
+        "name": "The LEGO\u00ae NINJAGO\u00ae Movie Video Game",
+        "versions": [
+          "1.0.2"
+        ]
+      },
+      {
+        "id": "0100800015926000",
+        "name": "Suika Game",
+        "versions": [
+          "2.4.3"
+        ]
+      },
+      {
+        "id": "010080B00AD66000",
+        "name": "Undertale",
+        "versions": [
+          "1.11"
+        ]
+      },
+      {
+        "id": "010081B01777C000",
+        "name": "THEATRHYTHM FINAL BAR LINE",
+        "versions": [
+          "1.0.5"
+        ]
+      },
+      {
+        "id": "010082301EC24000",
+        "name": "Touhou Danmaku Kagura Phantasia Lost",
+        "versions": [
+          "1.18.1"
+        ]
+      },
+      {
+        "id": "010086300486E000",
+        "name": "ACA NEOGEO METAL SLUG 2",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "010088501B8F2000",
+        "name": "Cat Quest III",
+        "versions": [
+          "1.4.7"
+        ]
+      },
+      {
+        "id": "010089701567A000",
+        "name": "Picross S GENESIS & Master System edition",
+        "versions": [
+          "1.1.0"
+        ]
+      },
+      {
+        "id": "01008CD0172D6000",
+        "name": "DREDGE",
+        "versions": [
+          "1.5.3"
+        ]
+      },
+      {
+        "id": "01008D900B984000",
+        "name": "FEZ",
+        "versions": [
+          "1.0.2"
+        ]
+      },
+      {
+        "id": "01008E100E416000",
+        "name": "PowerSlave Exhumed",
+        "versions": [
+          "1.0.1624"
+        ]
+      },
+      {
+        "id": "01008E700CAAC000",
+        "name": "Istanbul: Digital Edition",
+        "versions": [
+          "1.2.6"
+        ]
+      },
+      {
+        "id": "01008EF00C900000",
+        "name": "The Journey Down Trilogy",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "01008FD004DB6000",
+        "name": "ACA NEOGEO METAL SLUG X",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "010091801BF70000",
+        "name": "Roots of Pacha",
+        "versions": [
+          "1.3.2.0"
+        ]
+      },
+      {
+        "id": "010093D00C726000",
+        "name": "Downwell",
+        "versions": [
+          "1.0.2"
+        ]
+      },
+      {
+        "id": "010099801870E000",
+        "name": "Atari 50: The Anniversary Celebration",
+        "versions": [
+          "1.0.11"
+        ]
+      },
+      {
+        "id": "010099F013898000",
+        "name": "World War Z",
+        "versions": [
+          "1.0.8"
+        ]
+      },
+      {
+        "id": "01009AA000FAA000",
+        "name": "Sonic Mania",
+        "versions": [
+          "1.04"
+        ]
+      },
+      {
+        "id": "01009AD023F90000",
+        "name": "PICROSS S CAPCOM CLASSICS edition",
+        "versions": [
+          "1.0.3"
+        ]
+      },
+      {
+        "id": "01009B2016104000",
+        "name": "Picross S7",
+        "versions": [
+          "1.2.0"
+        ]
+      },
+      {
+        "id": "01009B500007C000",
+        "name": "ARMS",
+        "versions": [
+          "5.5.1"
+        ]
+      },
+      {
+        "id": "01009B90006DC000",
+        "name": "Super Mario Maker 2",
+        "versions": [
+          "3.0.3"
+        ]
+      },
+      {
+        "id": "01009C8009026000",
+        "name": "LIMBO",
+        "versions": [
+          "1.0.3"
+        ]
+      },
+      {
+        "id": "01009CC00C97C000",
+        "name": "DEAD OR ALIVE Xtreme 3 Scarlet",
+        "versions": [
+          "1.0.6"
+        ]
+      },
+      {
+        "id": "01009CE00AFAE000",
+        "name": "ACA NEOGEO METAL SLUG 4",
+        "versions": [
+          "1.0.1"
+        ]
+      },
+      {
+        "id": "01009D60076F6000",
+        "name": "Enter the Gungeon",
+        "versions": [
+          "2.1.92"
+        ]
+      },
+      {
+        "id": "01009DC001DB6000",
+        "name": "ACA NEOGEO THE KING OF FIGHTERS '95",
+        "versions": [
+          "1.0.1"
+        ]
+      },
+      {
+        "id": "01009F20086A0000",
+        "name": "Ikaruga",
+        "versions": [
+          "1.0.2"
+        ]
+      },
+      {
+        "id": "01009F301D746000",
+        "name": "The Rise of the Golden Idol",
+        "versions": [
+          "1.5.0",
+          "1.15.0"
+        ]
+      },
+      {
+        "id": "01009F701688E000",
+        "name": "Lorelei and the Laser Eyes",
+        "versions": [
+          "1.1.0"
+        ]
+      },
+      {
+        "id": "0100A1A029580000",
+        "name": "SONIC PICO PARK",
+        "versions": [
+          "1.0.1a"
+        ]
+      },
+      {
+        "id": "0100A1C00359C000",
+        "name": "TowerFall",
+        "versions": [
+          "1.4.1.6"
+        ]
+      },
+      {
+        "id": "0100A4C023B34000",
+        "name": "Atelier Ryza 3: Alchemist of the End & the Secret Key DX",
+        "versions": [
+          "1.1.0"
+        ]
+      },
+      {
+        "id": "0100A4E00F670000",
+        "name": "Barony",
+        "versions": [
+          "4.3.2"
+        ]
+      },
+      {
+        "id": "0100A73016576000",
+        "name": "Tinykin",
+        "versions": [
+          "1.1.1"
+        ]
+      },
+      {
+        "id": "0100A88012504000",
+        "name": "art of rally",
+        "versions": [
+          "1.1.9"
+        ]
+      },
+      {
+        "id": "0100A9101418C000",
+        "name": "BUSTAFELLOWS",
+        "versions": [
+          "1.0.3"
+        ]
+      },
+      {
+        "id": "0100A9B0187CA000",
+        "name": "ANONYMOUS;CODE",
+        "versions": [
+          "1.2.0"
+        ]
+      },
+      {
+        "id": "0100AA7024094000",
+        "name": "MLB\u00ae The Show\u2122 26",
+        "versions": [
+          "1.0.20"
+        ]
+      },
+      {
+        "id": "0100AC300919A000",
+        "name": "Firewatch",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "0100AC30133EC000",
+        "name": "Picross S5",
+        "versions": [
+          "1.3.1"
+        ]
+      },
+      {
+        "id": "0100AC800D022000",
+        "name": "THE LAST REMNANT Remastered",
+        "versions": [
+          "1.0.1"
+        ]
+      },
+      {
+        "id": "0100ACB0187C0000",
+        "name": "RichMan11",
+        "versions": [
+          "1.0.7"
+        ]
+      },
+      {
+        "id": "0100ACF013E9A000",
+        "name": "Skul: The Hero Slayer",
+        "versions": [
+          "1.9.2"
+        ]
+      },
+      {
+        "id": "0100AD10185F8000",
+        "name": "Nintendo World Championships: NES Edition",
+        "versions": [
+          "1.1.1"
+        ]
+      },
+      {
+        "id": "0100B04026946000",
+        "name": "Chained Beasts",
+        "versions": [
+          "1.2.0"
+        ]
+      },
+      {
+        "id": "0100B05026436000",
+        "name": "TetherGeist",
+        "versions": [
+          "1.0.8"
+        ]
+      },
+      {
+        "id": "0100B2301F4A8000",
+        "name": "Life is Strange: Double Exposure",
+        "versions": [
+          "1.0.3"
+        ]
+      },
+      {
+        "id": "0100B31015AF8000",
+        "name": "Death's Door",
+        "versions": [
+          "1.1.6a"
+        ]
+      },
+      {
+        "id": "0100B36008F90000",
+        "name": "INAZUMA ELEVEN: Victory Road",
+        "versions": [
+          "7.3.0"
+        ]
+      },
+      {
+        "id": "0100B42001DB4000",
+        "name": "ACA NEOGEO THE KING OF FIGHTERS '98",
+        "versions": [
+          "1.0.2"
+        ]
+      },
+      {
+        "id": "0100B63016916000",
+        "name": "My Time at Sandrock",
+        "versions": [
+          "1.4.2.0"
+        ]
+      },
+      {
+        "id": "0100B7D0022EE000",
+        "name": "Cave Story+",
+        "versions": [
+          "1.3"
+        ]
+      },
+      {
+        "id": "0100B9201406A000",
+        "name": "Neon White",
+        "versions": [
+          "1.0.2"
+        ]
+      },
+      {
+        "id": "0100B97002B44000",
+        "name": "ACA NEOGEO THE KING OF FIGHTERS 2000",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "0100BA0003EEA000",
+        "name": "Picross S",
+        "versions": [
+          "1.6.1"
+        ]
+      },
+      {
+        "id": "0100BA5012E54000",
+        "name": "Quake",
+        "versions": [
+          "1.9"
+        ]
+      },
+      {
+        "id": "0100BA8001DC6000",
+        "name": "ACA NEOGEO METAL SLUG 3",
+        "versions": [
+          "1.0.2"
+        ]
+      },
+      {
+        "id": "0100BAB00E8C0000",
+        "name": "LANGRISSER\u2160&\u2161",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "0100BAB01113A000",
+        "name": "Neon Abyss",
+        "versions": [
+          "1.0.7"
+        ]
+      },
+      {
+        "id": "0100BC101C896000",
+        "name": "Tomb Raider IV-VI Remastered",
+        "versions": [
+          "1.0.4"
+        ]
+      },
+      {
+        "id": "0100BC2004FF4000",
+        "name": "Owlboy",
+        "versions": [
+          "1.0.5"
+        ]
+      },
+      {
+        "id": "0100BC402704C000",
+        "name": "Eternal Palace Sakura",
+        "versions": [
+          "1.0.1"
+        ]
+      },
+      {
+        "id": "0100BDA014578000",
+        "name": "Space Marshals 2",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "0100BDE00862A000",
+        "name": "Mario Tennis Aces",
+        "versions": [
+          "3.1.1"
+        ]
+      },
+      {
+        "id": "0100BE500BEA2000",
+        "name": "Transistor",
+        "versions": [
+          "1.0.2"
+        ]
+      },
+      {
+        "id": "0100C0401921A000",
+        "name": "River City: Rival Showdown",
+        "versions": [
+          "1.0.4"
+        ]
+      },
+      {
+        "id": "0100C0B022B4E000",
+        "name": "RAIDEN FIGHTERS REMIX COLLECTION",
+        "versions": [
+          "1.2.0"
+        ]
+      },
+      {
+        "id": "0100C0E00F0AC000",
+        "name": "Double Dragon & Kunio-kun: Retro Brawler Bundle",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "0100C1101EE5A000",
+        "name": "High On Life",
+        "versions": [
+          "1.0.5"
+        ]
+      },
+      {
+        "id": "0100C1800A9B6000",
+        "name": "GO VACATION",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "0100C18014DC0000",
+        "name": "Unavowed",
+        "versions": [
+          "1.1.0"
+        ]
+      },
+      {
+        "id": "0100C1E01666E000",
+        "name": "RichMan 10",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "0100C250115DC000",
+        "name": "Picross S4",
+        "versions": [
+          "1.4.1"
+        ]
+      },
+      {
+        "id": "0100C4C00E73E000",
+        "name": "Moving Out",
+        "versions": [
+          "1.0.6"
+        ]
+      },
+      {
+        "id": "0100C56010FD8000",
+        "name": "Plants vs. Zombies: Battle for Neighborville",
+        "versions": [
+          "1.0.4"
+        ]
+      },
+      {
+        "id": "0100C5D01128E000",
+        "name": "OlliOlli World",
+        "versions": [
+          "1.3.1b"
+        ]
+      },
+      {
+        "id": "0100C9600A88E000",
+        "name": "Picross S2",
+        "versions": [
+          "1.5.2"
+        ]
+      },
+      {
+        "id": "0100CB9018F5A000",
+        "name": "Another Code: Recollection",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "0100CC00102B4000",
+        "name": "Tony Hawk\u2019s\u2122 Pro Skater\u2122 1 + 2",
+        "versions": [
+          "1.0.3"
+        ]
+      },
+      {
+        "id": "0100CD3010AE2000",
+        "name": "Crysis 3 Remastered",
+        "versions": [
+          "1.3.0"
+        ]
+      },
+      {
+        "id": "0100CEA007D08000",
+        "name": "Crypt of the NecroDancer",
+        "versions": [
+          "4.2.1-b5668"
+        ]
+      },
+      {
+        "id": "0100CFD00AFDE000",
+        "name": "ACA NEOGEO THE KING OF FIGHTERS 2002",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "0100D0B01C4F4000",
+        "name": "METAL GEAR SOLID 4: Guns of the Patriots - Master Collection Version",
+        "versions": [
+          "1.4.4"
+        ]
+      },
+      {
+        "id": "0100D0B01C4F4001",
+        "name": "METAL GEAR SOLID 4: Guns of the Patriots - Master Collection Version (Database)",
+        "versions": [
+          "1.4.4"
+        ]
+      },
+      {
+        "id": "0100D0B01C4F4002",
+        "name": "METAL GEAR SOLID 4: Guns of the Patriots - Master Collection Version (Game)",
+        "versions": [
+          "1.4.4"
+        ]
+      },
+      {
+        "id": "0100D0B01C4F4003",
+        "name": "METAL GEAR SOLID 4: Guns of the Patriots - Master Collection Version (MGS1)",
+        "versions": [
+          "1.4.4"
+        ]
+      },
+      {
+        "id": "0100D1B006744000",
+        "name": "Crash Bandicoot\u2122 N. Sane Trilogy",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "0100D1C01B5B6000",
+        "name": "The Case of the Golden Idol",
+        "versions": [
+          "1.0.4"
+        ]
+      },
+      {
+        "id": "0100D2600736A000",
+        "name": "Fe",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "0100D3D02477A000",
+        "name": "Suika Game Planet",
+        "versions": [
+          "1.0.2"
+        ]
+      },
+      {
+        "id": "0100D7000C2C6000",
+        "name": "Katamari Damacy REROLL",
+        "versions": [
+          "1.2"
+        ]
+      },
+      {
+        "id": "0100D7B01AE58000",
+        "name": "Picross S+",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "0100D8701421C000",
+        "name": "Atelier Sophie: The Alchemist of the Mysterious Book DX",
+        "versions": [
+          "1.0.3"
+        ]
+      },
+      {
+        "id": "0100D8800B87C000",
+        "name": "Cities: Skylines - Nintendo Switch Edition",
+        "versions": [
+          "1.0.3.37670"
+        ]
+      },
+      {
+        "id": "0100DA70186D4000",
+        "name": "Pinball FX",
+        "versions": [
+          "1.7.0.0"
+        ]
+      },
+      {
+        "id": "0100DC0012E48000",
+        "name": "Wreckfest",
+        "versions": [
+          "1.0.2"
+        ]
+      },
+      {
+        "id": "0100DC300AC78000",
+        "name": "The Messenger",
+        "versions": [
+          "2.0.3"
+        ]
+      },
+      {
+        "id": "0100DC301186A000",
+        "name": "Life is Strange Remastered",
+        "versions": [
+          "1.0.1"
+        ]
+      },
+      {
+        "id": "0100DC601B96E000",
+        "name": "Dungeons of Dreadrock - The Dead King's Secret",
+        "versions": [
+          "1.07"
+        ]
+      },
+      {
+        "id": "0100DCD01E9EE000",
+        "name": "LUNAR Remastered Collection",
+        "versions": [
+          "1.0.3"
+        ]
+      },
+      {
+        "id": "0100DCD01E9EE001",
+        "name": "LUNAR Remastered Collection",
+        "versions": [
+          "1.0.3"
+        ]
+      },
+      {
+        "id": "0100DCD01E9EE002",
+        "name": "LUNAR Remastered Collection",
+        "versions": [
+          "1.0.3"
+        ]
+      },
+      {
+        "id": "0100DCD01F306000",
+        "name": "Mina the Hollower",
+        "versions": [
+          "1.0.6"
+        ]
+      },
+      {
+        "id": "0100DD300CF3A000",
+        "name": "Timespinner",
+        "versions": [
+          "1.0.2"
+        ]
+      },
+      {
+        "id": "0100DD30110CC000",
+        "name": "Exit the Gungeon",
+        "versions": [
+          "2.1.3"
+        ]
+      },
+      {
+        "id": "0100DEC01622A000",
+        "name": "Chicory: A Colorful Tale",
+        "versions": [
+          "1.0.4"
+        ]
+      },
+      {
+        "id": "0100E000276F6000",
+        "name": "The Wolf Among Us Remastered",
+        "versions": [
+          "1.0.1"
+        ]
+      },
+      {
+        "id": "0100E1400BA96000",
+        "name": "Darksiders Warmastered Edition",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "0100E1C0252F8000",
+        "name": "Maestro",
+        "versions": [
+          "1.0.4"
+        ]
+      },
+      {
+        "id": "0100E2D015DEA000",
+        "name": "River City Girls Zero",
+        "versions": [
+          "1.0.3"
+        ]
+      },
+      {
+        "id": "0100E46006708000",
+        "name": "Terraria",
+        "versions": [
+          "4.6.0"
+        ]
+      },
+      {
+        "id": "0100E5600D446000",
+        "name": "Ni no Kuni Wrath of the White Witch",
+        "versions": [
+          "1.0.2"
+        ]
+      },
+      {
+        "id": "0100E5D00CC0C000",
+        "name": "Unravel TWO",
+        "versions": [
+          "1.0.1"
+        ]
+      },
+      {
+        "id": "0100E6300AA3A000",
+        "name": "Batman: The Enemy Within",
+        "versions": [
+          "1.0.3"
+        ]
+      },
+      {
+        "id": "0100E66010ADE000",
+        "name": "Crysis Remastered",
+        "versions": [
+          "1.8.0"
+        ]
+      },
+      {
+        "id": "0100E98006F22000",
+        "name": "Bad North",
+        "versions": [
+          "2.00"
+        ]
+      },
+      {
+        "id": "0100EA80032EA000",
+        "name": "New Super Mario Bros. U Deluxe",
+        "versions": [
+          "1.0.2"
+        ]
+      },
+      {
+        "id": "0100EB2001DCC000",
+        "name": "ACA NEOGEO THE KING OF FIGHTERS '94",
+        "versions": [
+          "1.0.1"
+        ]
+      },
+      {
+        "id": "0100EBE002B3E000",
+        "name": "ACA NEOGEO METAL SLUG",
+        "versions": [
+          "1.0.2"
+        ]
+      },
+      {
+        "id": "0100EDB01D368000",
+        "name": "Valiant Hearts: Coming Home",
+        "versions": [
+          "1.0.1"
+        ]
+      },
+      {
+        "id": "0100EE601A408000",
+        "name": "Arcade Archives TETRIS THE ABSOLUTE THE GRAND MASTER 2 PLUS",
+        "versions": [
+          "1.0.1"
+        ]
+      },
+      {
+        "id": "0100EF100AFE6000",
+        "name": "ACA NEOGEO THE KING OF FIGHTERS 2003",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "0100F0400F202000",
+        "name": "No More Heroes",
+        "versions": [
+          "1.2.0"
+        ]
+      },
+      {
+        "id": "0100F2900B3E2000",
+        "name": "Killer Queen Black",
+        "versions": [
+          "1.67"
+        ]
+      },
+      {
+        "id": "0100F4300BF2C000",
+        "name": "New Pok\u00e9mon Snap",
+        "versions": [
+          "2.0.1"
+        ]
+      },
+      {
+        "id": "0100F4C009322000",
+        "name": "Pikmin 3 Deluxe",
+        "versions": [
+          "1.2.0"
+        ]
+      },
+      {
+        "id": "0100F57028F40000",
+        "name": "StarVaders",
+        "versions": [
+          "1.0.3"
+        ]
+      },
+      {
+        "id": "0100F6F0207CC000",
+        "name": "BUSTAFELLOWS season2",
+        "versions": [
+          "1.0.3"
+        ]
+      },
+      {
+        "id": "0100F7901971C000",
+        "name": "Dungeons 4 - Nintendo Switch\u2122 Edition",
+        "versions": [
+          "v1.11"
+        ]
+      },
+      {
+        "id": "0100F8D01A06E000",
+        "name": "ASTLIBRA Revision",
+        "versions": [
+          "1.1.0"
+        ]
+      },
+      {
+        "id": "0100F8F014190000",
+        "name": "Darksiders III",
+        "versions": [
+          "1.0.1"
+        ]
+      },
+      {
+        "id": "0100FA501AF90000",
+        "name": "Castlevania Dominus Collection",
+        "versions": [
+          "1.3.1"
+        ]
+      },
+      {
+        "id": "0100FB700D224000",
+        "name": "Layton's Mystery Journey: Katrielle and the Millionaires' Conspiracy \u2013 Deluxe Edition",
+        "versions": [
+          "1.0.1"
+        ]
+      },
+      {
+        "id": "0100FC10159EC000",
+        "name": "Space Marshals 3",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "0100FCF002A58000",
+        "name": "Ultimate Chicken Horse",
+        "versions": [
+          "1.13.13.765"
+        ]
+      },
+      {
+        "id": "0100FD101186C000",
+        "name": "Life is Strange 2",
+        "versions": [
+          "1.1.0"
+        ]
+      },
+      {
+        "id": "0400000000010000",
+        "name": "Super Mario Odyssey",
+        "versions": [
+          "1.4.1"
+        ]
+      },
+      {
+        "id": "04000470212CE000",
+        "name": "Kunitsu-Gami: Path of the Goddess",
+        "versions": [
+          "4.1.0"
+        ]
+      },
+      {
+        "id": "040010002804A000",
+        "name": "BRIGANDINE ABYSS",
+        "versions": [
+          "1.0.2"
+        ]
+      },
+      {
+        "id": "0400101024F7A000",
+        "name": "Resident Evil 7 Biohazard Gold Edition",
+        "versions": [
+          "?"
+        ]
+      },
+      {
+        "id": "040013C00E930000",
+        "name": "Hollow Knight: Silksong \u2013 Nintendo Switch 2 Edition",
+        "versions": [
+          "1.0.30000"
+        ]
+      },
+      {
+        "id": "0400152000022000",
+        "name": "Mario Kart 8 Deluxe",
+        "versions": [
+          "4.0.1"
+        ]
+      },
+      {
+        "id": "040019A01E2F2001",
+        "name": "Metroid Prime 4: Beyond \u2013 Nintendo Switch 2 Edition",
+        "versions": [
+          "1.1.0"
+        ]
+      },
+      {
+        "id": "04001A3028890000",
+        "name": "Clive Barker's Hellraiser: Revival",
+        "versions": [
+          "1.6"
+        ]
+      },
+      {
+        "id": "040023502410A000",
+        "name": "Cronos: The New Dawn",
+        "versions": [
+          "?"
+        ]
+      },
+      {
+        "id": "0400303021AAC000",
+        "name": "DELTARUNE",
+        "versions": [
+          "v655360"
+        ]
+      },
+      {
+        "id": "0400322024480000",
+        "name": "Virtua Fighter 5 R.E.V.O. World Stage",
+        "versions": [
+          "1.12"
+        ]
+      },
+      {
+        "id": "0400341027E14000",
+        "name": "Stellar Blade Complete Edition",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "04003FB022F4E000",
+        "name": "RAIDOU Remastered: The Mystery of the Soulless Army",
+        "versions": [
+          "1.11"
+        ]
+      },
+      {
+        "id": "0400410024C4E000",
+        "name": "High On Life 2",
+        "versions": [
+          "1.0.9"
+        ]
+      },
+      {
+        "id": "040041601D83A000",
+        "name": "Drag x Drive",
+        "versions": [
+          "v196608"
+        ]
+      },
+      {
+        "id": "040055202608A000",
+        "name": "Back to the Dawn",
+        "versions": [
+          "V2.0.0.33-RC"
+        ]
+      },
+      {
+        "id": "04005550254B8000",
+        "name": "FATAL FRAME II: Crimson Butterfly REMAKE",
+        "versions": [
+          "1.04.00"
+        ]
+      },
+      {
+        "id": "0400617024E42000",
+        "name": "DYNASTY WARRIORS: ORIGINS",
+        "versions": [
+          "1.0.6"
+        ]
+      },
+      {
+        "id": "040062C02722A000",
+        "name": "Super Meat Boy 3D",
+        "versions": [
+          "1.5.3"
+        ]
+      },
+      {
+        "id": "04006CC0223D2000",
+        "name": "HITMAN World of Assassination",
+        "versions": [
+          "1.0.12"
+        ]
+      },
+      {
+        "id": "04006E001823C001",
+        "name": "Sonic Racing: CrossWorlds Nintendo Switch 2 Edition",
+        "versions": [
+          "2.01"
+        ]
+      },
+      {
+        "id": "04006F8002326000",
+        "name": "Animal Crossing: New Horizons \u2013 Nintendo Switch 2 Edition",
+        "versions": [
+          "3.0.3"
+        ]
+      },
+      {
+        "id": "04006FD0080B2001",
+        "name": "Overcooked! 2 \u2013 Nintendo Switch 2 Edition",
+        "versions": [
+          "1.0.19"
+        ]
+      },
+      {
+        "id": "040074F013262001",
+        "name": "Xenoblade Chronicles 3 \u2013 Nintendo Switch 2 Edition",
+        "versions": [
+          "3.0.0"
+        ]
+      },
+      {
+        "id": "040078001CCF6000",
+        "name": "STREET FIGHTER 6",
+        "versions": [
+          "1.0.17"
+        ]
+      },
+      {
+        "id": "04007D1024268000",
+        "name": "Yakuza Kiwami 2",
+        "versions": [
+          "2.13"
+        ]
+      },
+      {
+        "id": "04007EF00011E001",
+        "name": "The Legend of Zelda: Breath of the Wild \u2013 Nintendo Switch 2 Edition",
+        "versions": [
+          "1.9.0"
+        ]
+      },
+      {
+        "id": "04008150213A2000",
+        "name": "Assassin's Creed Shadows",
+        "versions": [
+          "1.0.21"
+        ]
+      },
+      {
+        "id": "0400839022642001",
+        "name": "Harvest Moon: Echoes of Teradea \u2013 Nintendo Switch 2 Edition",
+        "versions": [
+          "1.1.0"
+        ]
+      },
+      {
+        "id": "04008A90274EC000",
+        "name": "Minecraft: Nintendo Switch 2 Edition",
+        "versions": [
+          "26.60"
+        ]
+      },
+      {
+        "id": "04008BE0262BC000",
+        "name": "FINAL FANTASY VII REBIRTH",
+        "versions": [
+          "1.0.3"
+        ]
+      },
+      {
+        "id": "04008C6024BB4000",
+        "name": "The Elder Scrolls V: Skyrim Anniversary Edition",
+        "versions": [
+          "1.7.86.0"
+        ]
+      },
+      {
+        "id": "04008D30269A4000",
+        "name": "SHINOBI: Art of Vengeance",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "040091C0232EE000",
+        "name": "Persona 3 Reload",
+        "versions": [
+          "v262144"
+        ]
+      },
+      {
+        "id": "04009360204A8000",
+        "name": "Wo Long Fallen Dynasty Complete Edition",
+        "versions": [
+          "1.0.1"
+        ]
+      },
+      {
+        "id": "040093D0233B0000",
+        "name": "FINAL FANTASY VII REMAKE INTERGRADE",
+        "versions": [
+          "1.0.1"
+        ]
+      },
+      {
+        "id": "040094B02455C000",
+        "name": "MOUSE: P.I. For Hire",
+        "versions": [
+          "1.2.2"
+        ]
+      },
+      {
+        "id": "04009570209F8000",
+        "name": "Hogwarts Legacy",
+        "versions": [
+          "v0"
+        ]
+      },
+      {
+        "id": "0400965017338001",
+        "name": "Super Mario Party Jamboree \u2013 Nintendo Switch 2 Edition + Jamboree TV",
+        "versions": [
+          "2.3.0"
+        ]
+      },
+      {
+        "id": "040097F018538001",
+        "name": "DAVE THE DIVER \u2013 Nintendo Switch 2 Edition",
+        "versions": [
+          "v1.0.5.1111"
+        ]
+      },
+      {
+        "id": "0400984020BE8000",
+        "name": "eFootball Kick-Off!",
+        "versions": [
+          "v0"
+        ]
+      },
+      {
+        "id": "04009B802881A000",
+        "name": "Mewgenics",
+        "versions": [
+          "1.1.21220"
+        ]
+      },
+      {
+        "id": "0400A00019DE0000",
+        "name": "Hades II \u2013 Nintendo Switch 2 Edition",
+        "versions": [
+          "1.0.132876"
+        ]
+      },
+      {
+        "id": "0400A3D008C5C000",
+        "name": "Pok\u00e9mon Scarlet \u2013 Nintendo Switch 2 Edition",
+        "versions": [
+          "4.0.0"
+        ]
+      },
+      {
+        "id": "0400A58024718000",
+        "name": "Resident Evil Requiem",
+        "versions": [
+          "?"
+        ]
+      },
+      {
+        "id": "0400A71024D16000",
+        "name": "The Elder Scrolls IV: Oblivion Remastered",
+        "versions": [
+          "0.1"
+        ]
+      },
+      {
+        "id": "0400B3E026C64000",
+        "name": "SnowRunner",
+        "versions": [
+          "1.45.1"
+        ]
+      },
+      {
+        "id": "0400B6302227E000",
+        "name": "The Adventures of Elliot: The Millennium Tales",
+        "versions": [
+          "v196608"
+        ]
+      },
+      {
+        "id": "0400B78024F7E000",
+        "name": "Resident Evil Village Gold Edition",
+        "versions": [
+          "1.1.0"
+        ]
+      },
+      {
+        "id": "0400B7A02454A000",
+        "name": "Fallout 4 Anniversary Edition",
+        "versions": [
+          "1.11.290.0"
+        ]
+      },
+      {
+        "id": "0400B7C00933A000",
+        "name": "Pikmin 4 \u2013 Nintendo Switch 2 Edition",
+        "versions": [
+          "2.0.0"
+        ]
+      },
+      {
+        "id": "0400BB80271AE000",
+        "name": "Dragon\u2019s Dogma 2: Dark Arisen",
+        "versions": [
+          "1.4.20"
+        ]
+      },
+      {
+        "id": "0400BBB020FF0000",
+        "name": "Yakuza 0 Director's Cut",
+        "versions": [
+          "1.15"
+        ]
+      },
+      {
+        "id": "0400C11023B5A000",
+        "name": "Indiana Jones and the Great Circle",
+        "versions": [
+          "1.0.3"
+        ]
+      },
+      {
+        "id": "0400C3F0272EE000",
+        "name": "Starsand Island",
+        "versions": [
+          "1.0.0.15234.219951"
+        ]
+      },
+      {
+        "id": "0400C460219B2000",
+        "name": "EA SPORTS FC 26",
+        "versions": [
+          "1.8b.4f9d"
+        ]
+      },
+      {
+        "id": "0400CA902660C000",
+        "name": "Devil May Cry 5",
+        "versions": [
+          "1.1.0"
+        ]
+      },
+      {
+        "id": "0400CE0025D42000",
+        "name": "EA SPORTS FC 27",
+        "versions": [
+          "1.8f.d0b6"
+        ]
+      },
+      {
+        "id": "0400D1E0237CC000",
+        "name": "MONSTER HUNTER STORIES 3: TWISTED REFLECTION",
+        "versions": [
+          "1.1.10"
+        ]
+      },
+      {
+        "id": "0400DBB02626E000",
+        "name": "HOT WHEELS INFINITE RUSH",
+        "versions": [
+          "1.0.9"
+        ]
+      },
+      {
+        "id": "0400DC401FCE6000",
+        "name": "Bravely Default Flying Fairy HD Remaster",
+        "versions": [
+          "?"
+        ]
+      },
+      {
+        "id": "0400DCD01F306000",
+        "name": "Mina the Hollower \u2013 Nintendo Switch 2 Edition",
+        "versions": [
+          "1.0.5"
+        ]
+      },
+      {
+        "id": "0400E5502720C000",
+        "name": "TRUXTON EXTREME",
+        "versions": [
+          "1.0.3"
+        ]
+      },
+      {
+        "id": "0400F0E024D46000",
+        "name": "Lies of P: Complete Edition",
+        "versions": [
+          "1.13.0"
+        ]
+      },
+      {
+        "id": "0400F2C0115B6001",
+        "name": "The Legend of Zelda: Tears of the Kingdom \u2013 Nintendo Switch 2 Edition",
+        "versions": [
+          "1.4.3"
+        ]
+      },
+      {
+        "id": "0400F43008C44001",
+        "name": "Pok\u00e9mon Legends: Z-A \u2013 Nintendo Switch 2 Edition",
+        "versions": [
+          "2.0.2"
+        ]
+      },
+      {
+        "id": "0400F5802371E000",
+        "name": "ELDEN RING Tarnished Edition",
+        "versions": [
+          "1.0.1"
+        ]
+      },
+      {
+        "id": "0400F65024266000",
+        "name": "Yakuza Kiwami",
+        "versions": [
+          "2.12"
+        ]
+      },
+      {
+        "id": "0400FD8022DAA000",
+        "name": "Super Mario Galaxy 2 \u2013 Nintendo Switch 2 Edition",
+        "versions": [
+          "1.4.0"
+        ]
+      },
+      {
+        "id": "0400FED0215A4000",
+        "name": "Star Wars Outlaws",
+        "versions": [
+          "1.0.6"
+        ]
+      }
+    ],
+    "updated_games": [
+      {
+        "id": "010029B018432000",
+        "name": "Ghost Trick: Phantom Detective",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "01002B00111A2000",
+        "name": "Hyrule Warriors: Age of Calamity",
+        "versions": [
+          "1.3.0"
+        ]
+      },
+      {
+        "id": "010036E00FB20000",
+        "name": "The Great Ace Attorney Chronicles",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "010038B015560000",
+        "name": "FINAL FANTASY TACTICS - The Ivalice Chronicles",
+        "versions": [
+          "1.4.0"
+        ]
+      },
+      {
+        "id": "01003FC01670C000",
+        "name": "13 Sentinels: Aegis Rim",
+        "versions": [
+          "1.10"
         ]
       },
       {
@@ -2049,88 +2449,340 @@
         ]
       },
       {
-        "id": "0400453019AA8001",
-        "name": "Xenoblade Chronicles X: Definitive Edition \u2013 Nintendo Switch 2 Edition",
+        "id": "010045C014650000",
+        "name": "13 Sentinels: Aegis Rim (Japan)",
         "versions": [
-          "2.0.0"
+          "1.00"
         ]
       },
       {
-        "id": "0100C9801FEE6000",
-        "name": "Yakuza Kiwami",
+        "id": "010047700D540000",
+        "name": "Clubhouse Games: 51 Worldwide Classics",
         "versions": [
-          "1.01"
+          "1.0.0",
+          "2.0.1"
         ]
       },
       {
-        "id": "010051D010FC2000",
-        "name": "Yo-kai Gakuen Y: Waiwai Gakuen Seikatsu",
+        "id": "010050F00BC1A000",
+        "name": "Resident Evil",
         "versions": [
-          "4.0.0"
+          "1.0.0"
         ]
       },
       {
-        "id": "010086C00AF7C000",
-        "name": "Yo-kai Watch 4 PuraPura",
+        "id": "010051F0207B2000",
+        "name": "Tomodachi Life: Living the Dream",
         "versions": [
-          "2.2.0"
+          "1.0.2",
+          "1.0.4"
         ]
       },
       {
-        "id": "010002D00632E000",
-        "name": "Yoku's Island Express",
+        "id": "010054B01AD92000",
+        "name": "Unicorn Overlord (Asia)",
+        "versions": [
+          "1.05"
+        ]
+      },
+      {
+        "id": "010055700CEA8000",
+        "name": "SD GUNDAM G GENERATION CROSS RAYS",
+        "versions": [
+          "1.6.3"
+        ]
+      },
+      {
+        "id": "010055D009F78000",
+        "name": "Fire Emblem: Three Houses",
+        "versions": [
+          "1.2.0"
+        ]
+      },
+      {
+        "id": "010056B015FE8000",
+        "name": "NieR:Automata The End of YoRHa Edition",
+        "versions": [
+          "1.0.3"
+        ]
+      },
+      {
+        "id": "010057D006492000",
+        "name": "OCTOPATH TRAVELER",
+        "versions": [
+          "1.0.5"
+        ]
+      },
+      {
+        "id": "01006000040C2000",
+        "name": "Yoshi's Crafted World",
+        "versions": [
+          "1.0.1"
+        ]
+      },
+      {
+        "id": "010069401ADB8000",
+        "name": "Unicorn Overlord",
+        "versions": [
+          "1.05"
+        ]
+      },
+      {
+        "id": "01006F8002326000",
+        "name": "Animal Crossing: New Horizons",
+        "versions": [
+          "3.0.3"
+        ]
+      },
+      {
+        "id": "010074F013262000",
+        "name": "Xenoblade Chronicles 3",
+        "versions": [
+          "2.2.1"
+        ]
+      },
+      {
+        "id": "01007EF00011E000",
+        "name": "The Legend of Zelda: Breath of the Wild",
+        "versions": [
+          "1.9.0"
+        ]
+      },
+      {
+        "id": "010081A00EE62000",
+        "name": "Boomerang Fu",
+        "versions": [
+          "1.3.7",
+          "1.4.0"
+        ]
+      },
+      {
+        "id": "010086A022444000",
+        "name": "BALL x PIT",
+        "versions": [
+          "1.293"
+        ]
+      },
+      {
+        "id": "01008D7016438000",
+        "name": "13 Sentinels: Aegis Rim (Asia)",
+        "versions": [
+          "1.00"
+        ]
+      },
+      {
+        "id": "01008DB008C2C000",
+        "name": "Pok\u00e9mon Shield",
+        "versions": [
+          "1.3.2"
+        ]
+      },
+      {
+        "id": "01008F6008C5E000",
+        "name": "Pok\u00e9mon Violet",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "010092A0172E4000",
+        "name": "It Takes Two",
+        "versions": [
+          "1.0.3",
+          "1.0.5"
+        ]
+      },
+      {
+        "id": "0100965017338000",
+        "name": "Super Mario Party Jamboree",
+        "versions": [
+          "2.3.0"
+        ]
+      },
+      {
+        "id": "01009970122E4000",
+        "name": "Borderlands 3",
+        "versions": [
+          "1.0.3"
+        ]
+      },
+      {
+        "id": "0100A0800E9C4000",
+        "name": "The Witcher 3: Wild Hunt \u2014 Complete Edition",
+        "versions": [
+          "4.04b"
+        ]
+      },
+      {
+        "id": "0100A3D008C5C000",
+        "name": "Pok\u00e9mon Scarlet",
+        "versions": [
+          "1.0.0"
+        ]
+      },
+      {
+        "id": "0100ABF008968000",
+        "name": "Pok\u00e9mon Sword",
+        "versions": [
+          "1.3.2"
+        ]
+      },
+      {
+        "id": "0100B04011742000",
+        "name": "Monster Hunter Rise",
+        "versions": [
+          "16.0.2"
+        ]
+      },
+      {
+        "id": "0100B8E016F76000",
+        "name": "NieR:Automata The End of YoRHa Edition",
+        "versions": [
+          "1.0.3"
+        ]
+      },
+      {
+        "id": "0100BF00112C0000",
+        "name": "Catherine: Full Body",
+        "versions": [
+          "1.0.1a"
+        ]
+      },
+      {
+        "id": "0100C07018CA6001",
+        "name": "Baten Kaitos I",
+        "versions": [
+          "1.0.3"
+        ]
+      },
+      {
+        "id": "0100C07018CA6002",
+        "name": "Baten Kaitos II",
+        "versions": [
+          "1.0.3"
+        ]
+      },
+      {
+        "id": "0100C9F009F7A000",
+        "name": "Xenoblade Chronicles 2: Torna - The Golden Country",
+        "versions": [
+          "2.0.1"
+        ]
+      },
+      {
+        "id": "0100DCD01525A000",
+        "name": "Persona 3 Portable",
         "versions": [
           "1.0.2"
         ]
-      }
-    ],
-    "updated_games": [
+      },
       {
-        "id": "0400C3F00006E000",
-        "name": "Mario Kart World",
+        "id": "0100DE501433A000",
+        "name": "Tetris\u00ae Effect: Connected",
         "versions": [
-          "v0",
-          "1.8.0"
+          "1.0.0",
+          "2.0.2.2"
+        ]
+      },
+      {
+        "id": "0100E870163CA000",
+        "name": "Batman: Arkham Asylum",
+        "versions": [
+          "1.0.1"
+        ]
+      },
+      {
+        "id": "0100E95004038000",
+        "name": "Xenoblade Chronicles 2",
+        "versions": [
+          "2.1.0"
+        ]
+      },
+      {
+        "id": "0100F2C0115B6000",
+        "name": "The Legend of Zelda: Tears of the Kingdom",
+        "versions": [
+          "1.4.3"
+        ]
+      },
+      {
+        "id": "0100F43008C44000",
+        "name": "Pok\u00e9mon Legends: Z-A",
+        "versions": [
+          "2.0.2"
         ]
       },
       {
         "id": "0400486024DEC000",
         "name": "The Legend of Zelda: Ocarina of Time",
         "versions": [
-          "1.1.1"
+          "1.1.1",
+          "1.1.3"
+        ]
+      },
+      {
+        "id": "040074A01BF12000",
+        "name": "Donkey Kong Bananza",
+        "versions": [
+          "v458752"
+        ]
+      },
+      {
+        "id": "040077201BE50000",
+        "name": "Kirby Air Riders",
+        "versions": [
+          "1.3.3"
+        ]
+      },
+      {
+        "id": "0400A3A01EE4C000",
+        "name": "Pokemon Pokopia",
+        "versions": [
+          "v655360",
+          "3.0.0"
+        ]
+      },
+      {
+        "id": "0400C76024710000",
+        "name": "PRAGMATA",
+        "versions": [
+          "v196608"
+        ]
+      },
+      {
+        "id": "0400E95004038001",
+        "name": "Xenoblade Chronicles 2 \u2013 Nintendo Switch 2 Edition",
+        "versions": [
+          "3.0.1"
         ]
       }
     ],
     "removed_games": [],
-    "catalog_profiles": 463,
-    "translation_chain": "a631c2b3d069",
-    "review": "docs/upstream-reviews/2026-12-06.md",
+    "catalog_profiles": 790,
+    "added_applications": 327,
+    "added_internal_program_profiles": 12,
+    "translation_chain": "0c0b849997aa",
+    "review": "docs/upstream-reviews/2026-12-31.md",
     "preserved_exceptions": [
-      "Easy immutable cloud history, explicit conflicts and recovery-before-play",
-      "Primary-user continuity; additional local account saves remain independent",
-      "Directory RomFS and opt-in shader/developer-cache pruning",
-      "Source-matched metadata-only native reader and original bundle/signing identities"
+      "Easy immutable parented cloud revisions, explicit conflicts and recoverable account/device pairs; no newer-wins or automatic history pruning",
+      "Exact installation identities, source-matched metadata inspection and account-free backups",
+      "Four named per-game touch profiles and both legacy layout namespaces",
+      "Directory-backed Easy content transfer, separate source/runtime and opt-in cleanup",
+      "145 referenced app images retained; text-only bilingual README and original website artwork"
     ],
-    "contributions": [
-      {
-        "repository": "nalancer08/nxnative-easy",
-        "pr": 58,
-        "head": "3c96e4783426354930603588a1975926c24c691f"
-      },
-      {
-        "repository": "nalancer08/nxnative-easy",
-        "pr": 53,
-        "head": "bf6141aa769550fadaaf07ce4bb94335d3b5a74f"
-      },
-      {
-        "repository": "EltonGu/nxnative-easy",
-        "commit": "36a0d4a7e3668b4494b319934ea2aeccdb419bbc"
-      },
-      {
-        "repository": "EltonGu/nxnative-easy",
-        "commit": "457aa566d4320004d3abddb118a0dd1ca4d08295"
-      }
-    ]
+    "validation": {
+      "native_graphics_targets": 279,
+      "python_gpu_targets": 4,
+      "cloud_cases": 23,
+      "ios_unit_cases": 90,
+      "tools_cases": 3370,
+      "native_ui_cases": 20,
+      "representative_games": [
+        "010093801237C000",
+        "01006BB00C6F0000"
+      ],
+      "physical_device_or_live_icloud_round_trip": false
+    }
   },
   "latest_incremental_integration": {
     "upstream_head": "8334fdfb50a9900d8a5fc950d099fde46d85135f",
@@ -3377,6 +4029,2115 @@
           "summary": "Restrict Metal archive cleanup to old directories"
         }
       ]
+    },
+    {
+      "from_fork": "efe98a1489216145e2ec3617f081602093ee3e28",
+      "previous_integrated_head": "c4aa24c57bff65e7a963db539123a260691e4dbe",
+      "upstream_head": "52f772374cf0e64ec3885d7e99774d617841288d",
+      "commit_count": 1848,
+      "added_games": [
+        {
+          "id": "01007C50132C8000",
+          "name": "Ace Angler: Fishing Spirits",
+          "versions": [
+            "1.2.3"
+          ]
+        },
+        {
+          "id": "010039301B7E0000",
+          "name": "ACE COMBAT\u21227: SKIES UNKNOWN DELUXE EDITION",
+          "versions": [
+            "1.0.0"
+          ]
+        },
+        {
+          "id": "0100E3401D660000",
+          "name": "ACE COMBAT\u21227: SKIES UNKNOWN DELUXE EDITION",
+          "versions": [
+            "1.0.0"
+          ]
+        },
+        {
+          "id": "010075D00E8BA000",
+          "name": "Alien: Isolation",
+          "versions": [
+            "1.1.5_64113"
+          ]
+        },
+        {
+          "id": "0100354017668000",
+          "name": "A Little to the Left",
+          "versions": [
+            "3.6.0"
+          ]
+        },
+        {
+          "id": "0100A21017C42000",
+          "name": "Another Crab's Treasure",
+          "versions": [
+            "2.0.001.6"
+          ]
+        },
+        {
+          "id": "0100990011866000",
+          "name": "Aokana - Four Rhythms Across the Blue",
+          "versions": [
+            "1.01"
+          ]
+        },
+        {
+          "id": "010020D01B890000",
+          "name": "Apollo Justice: Ace Attorney Trilogy",
+          "versions": [
+            "1.0.1"
+          ]
+        },
+        {
+          "id": "01007F600B134000",
+          "name": "Assassin's Creed\u00ae \u2162 Remastered",
+          "versions": [
+            "1.0.0"
+          ]
+        },
+        {
+          "id": "01009A9012022000",
+          "name": "Atelier Ryza 2: Lost Legends & the Secret Fairy",
+          "versions": [
+            "1.0.7"
+          ]
+        },
+        {
+          "id": "01004D5023B32000",
+          "name": "Atelier Ryza 2: Lost Legends & the Secret Fairy DX",
+          "versions": [
+            "1.1.0"
+          ]
+        },
+        {
+          "id": "010095E018944000",
+          "name": "Atelier Ryza 3: Alchemist of the End & the Secret Key",
+          "versions": [
+            "1.6.0"
+          ]
+        },
+        {
+          "id": "0100CBB027BA4000",
+          "name": "Avatar Legends\u2122: The Fighting Game",
+          "versions": [
+            "1.0.5"
+          ]
+        },
+        {
+          "id": "0100052004384000",
+          "name": "Axiom Verge",
+          "versions": [
+            "1.0.3"
+          ]
+        },
+        {
+          "id": "0100C07018CA6000",
+          "name": "Baten Kaitos I & II HD Remaster",
+          "versions": [
+            "1.0.3"
+          ]
+        },
+        {
+          "id": "0100E870163CA000",
+          "name": "Batman: Arkham Asylum",
+          "versions": [
+            "1.0.1"
+          ]
+        },
+        {
+          "id": "01003F00163CE000",
+          "name": "Batman: Arkham City",
+          "versions": [
+            "1.0.2"
+          ]
+        },
+        {
+          "id": "0100CF5010FEC000",
+          "name": "Bayonetta Origins: Cereza and the Lost Demon",
+          "versions": [
+            "1.0.0"
+          ]
+        },
+        {
+          "id": "0100E0A01DD20000",
+          "name": "Beyond Good & Evil - 20th Anniversary Edition",
+          "versions": [
+            "1.0.1"
+          ]
+        },
+        {
+          "id": "01002620102C6000",
+          "name": "BioShock 2 Remastered",
+          "versions": [
+            "1.0.2"
+          ]
+        },
+        {
+          "id": "0100D560102C8000",
+          "name": "BioShock Infinite: The Complete Edition",
+          "versions": [
+            "1.0.2"
+          ]
+        },
+        {
+          "id": "0100AD10102B2000",
+          "name": "BioShock Remastered",
+          "versions": [
+            "1.0.2"
+          ]
+        },
+        {
+          "id": "01004B800AF5A000",
+          "name": "Bloodstained: Curse of the Moon",
+          "versions": [
+            "1.1.1"
+          ]
+        },
+        {
+          "id": "01004680124E6000",
+          "name": "Bloodstained: Curse of the Moon 2",
+          "versions": [
+            "1.3.2"
+          ]
+        },
+        {
+          "id": "0100BF500207C000",
+          "name": "Bloodstained: Ritual of the Night",
+          "versions": [
+            "1.60"
+          ]
+        },
+        {
+          "id": "0100DBD024EF6000",
+          "name": "BLUE REFLECTION Quartet",
+          "versions": [
+            "1.0.0"
+          ]
+        },
+        {
+          "id": "01005970258FE000",
+          "name": "Bluey's Happy Snaps",
+          "versions": [
+            "1.0.6"
+          ]
+        },
+        {
+          "id": "0100EF802631A000",
+          "name": "Bluey's Quest For The Gold Pen",
+          "versions": [
+            "1.0.4"
+          ]
+        },
+        {
+          "id": "01008C2019598000",
+          "name": "Bluey: The Videogame",
+          "versions": [
+            "1.0.13"
+          ]
+        },
+        {
+          "id": "010081A00EE62000",
+          "name": "Boomerang Fu",
+          "versions": [
+            "1.3.7"
+          ]
+        },
+        {
+          "id": "010096F00FF22000",
+          "name": "Borderlands 2: Game of the Year Edition",
+          "versions": [
+            "1.0.2"
+          ]
+        },
+        {
+          "id": "01009970122E4000",
+          "name": "Borderlands 3",
+          "versions": [
+            "1.0.3"
+          ]
+        },
+        {
+          "id": "010064800F66A000",
+          "name": "Borderlands: Game of the Year Edition",
+          "versions": [
+            "1.0.2"
+          ]
+        },
+        {
+          "id": "01006DC010326000",
+          "name": "BRAVELY DEFAULT \u2161",
+          "versions": [
+            "1.0.0"
+          ]
+        },
+        {
+          "id": "010016E004796000",
+          "name": "Bridge Constructor Portal",
+          "versions": [
+            "1.1"
+          ]
+        },
+        {
+          "id": "01002EF01A316000",
+          "name": "Brotato",
+          "versions": [
+            "1.1.15.4"
+          ]
+        },
+        {
+          "id": "0100DBF01000A000",
+          "name": "Burnout Paradise Remastered",
+          "versions": [
+            "1.0.0"
+          ]
+        },
+        {
+          "id": "01000B900D8B0000",
+          "name": "Cadence of Hyrule: Crypt of the NecroDancer featuring The Legend of Zelda",
+          "versions": [
+            "1.5.0"
+          ]
+        },
+        {
+          "id": "0100DC60167B4000",
+          "name": "Capcom Arcade 2nd Stadium",
+          "versions": [
+            "1.0.5"
+          ]
+        },
+        {
+          "id": "01001E0013208000",
+          "name": "Capcom Arcade Stadium",
+          "versions": [
+            "1.0.9"
+          ]
+        },
+        {
+          "id": "010094E00B52E000",
+          "name": "CAPCOM BEAT 'EM UP BUNDLE",
+          "versions": [
+            "1.0.1"
+          ]
+        },
+        {
+          "id": "01002DD016E50000",
+          "name": "CAPCOM FIGHTING COLLECTION",
+          "versions": [
+            "1.0.5"
+          ]
+        },
+        {
+          "id": "01009720213B0000",
+          "name": "CAPTAIN TSUBASA 2: WORLD FIGHTERS",
+          "versions": [
+            "1.0.6"
+          ]
+        },
+        {
+          "id": "0100AC20128AC000",
+          "name": "CHRONO CROSS: THE RADICAL DREAMERS EDITION",
+          "versions": [
+            "1.0.3"
+          ]
+        },
+        {
+          "id": "010047700D540000",
+          "name": "Clubhouse Games: 51 Worldwide Classics",
+          "versions": [
+            "1.0.0"
+          ]
+        },
+        {
+          "id": "010070201D1BA000",
+          "name": "Core Keeper",
+          "versions": [
+            "1.3.0.5"
+          ]
+        },
+        {
+          "id": "0100777022394000",
+          "name": "Cozy Land",
+          "versions": [
+            "1.0.0"
+          ]
+        },
+        {
+          "id": "0100F9F00C696000",
+          "name": "Crash\u2122 Team Racing Nitro-Fueled",
+          "versions": [
+            "1.0.15"
+          ]
+        },
+        {
+          "id": "010079500E0DA000",
+          "name": "Curious Expedition",
+          "versions": [
+            "1.0.4"
+          ]
+        },
+        {
+          "id": "010033500E0DC000",
+          "name": "Curious Expedition 2",
+          "versions": [
+            "3.3.2"
+          ]
+        },
+        {
+          "id": "0400DDB020648000",
+          "name": "Cyberpunk 2077",
+          "versions": [
+            "v262144"
+          ]
+        },
+        {
+          "id": "010063100B2C2000",
+          "name": "Cytus \u03b1",
+          "versions": [
+            "1.0.6"
+          ]
+        },
+        {
+          "id": "010083A014174000",
+          "name": "Danganronpa 2: Goodbye Despair Anniversary Edition",
+          "versions": [
+            "1.0.1"
+          ]
+        },
+        {
+          "id": "0100DF3014170000",
+          "name": "Danganronpa S: Ultimate Summer Camp",
+          "versions": [
+            "1.0.3"
+          ]
+        },
+        {
+          "id": "0100812014172000",
+          "name": "Danganronpa: Trigger Happy Havoc Anniversary Edition",
+          "versions": [
+            "1.0.1"
+          ]
+        },
+        {
+          "id": "010063F014176000",
+          "name": "Danganronpa V3: Killing Harmony Anniversary Edition",
+          "versions": [
+            "1.0.2"
+          ]
+        },
+        {
+          "id": "01008F1008DA6000",
+          "name": "Darkest Dungeon",
+          "versions": [
+            "1.3.0"
+          ]
+        },
+        {
+          "id": "0100E5E01C098000",
+          "name": "Darkest Dungeon II",
+          "versions": [
+            "1.1.0"
+          ]
+        },
+        {
+          "id": "0100AD80208A8000",
+          "name": "Demon Slayer -Kimetsu no Yaiba- The Hinokami Chronicles 2",
+          "versions": [
+            "2.01"
+          ]
+        },
+        {
+          "id": "01007B600D5BC000",
+          "name": "Devil May Cry 3 Special Edition",
+          "versions": [
+            "1.0.1"
+          ]
+        },
+        {
+          "id": "010062E01FE0C000",
+          "name": "Digimon Story Time Stranger",
+          "versions": [
+            "1.2.2"
+          ]
+        },
+        {
+          "id": "01008BA02525A000",
+          "name": "Dispatch",
+          "versions": [
+            "1.0.19657"
+          ]
+        },
+        {
+          "id": "010029D00E740000",
+          "name": "DOOM 3",
+          "versions": [
+            "1.0.5"
+          ]
+        },
+        {
+          "id": "01008CB01E52E000",
+          "name": "DOOM + DOOM II",
+          "versions": [
+            "1.0.6"
+          ]
+        },
+        {
+          "id": "0100B1A00D8CE000",
+          "name": "DOOM: Eternal",
+          "versions": [
+            "1.15"
+          ]
+        },
+        {
+          "id": "0100A250097F0000",
+          "name": "DRAGON BALL FighterZ",
+          "versions": [
+            "01.50"
+          ]
+        },
+        {
+          "id": "010078D000F88000",
+          "name": "DRAGON BALL XENOVERSE 2 FOR NINTENDO SWITCH",
+          "versions": [
+            "1.26.01"
+          ]
+        },
+        {
+          "id": "010051C0134F8000",
+          "name": "DRAGON BALL Z: KAKAROT + A NEW POWER AWAKENS SET",
+          "versions": [
+            "1.70"
+          ]
+        },
+        {
+          "id": "0100A77018EA0000",
+          "name": "DRAGON QUEST MONSTERS: The Dark Prince",
+          "versions": [
+            "1.0.6"
+          ]
+        },
+        {
+          "id": "01000F1021FB0000",
+          "name": "DRAGON QUEST MONSTERS: The Withered World",
+          "versions": [
+            "1.0.1"
+          ]
+        },
+        {
+          "id": "0100CCF012E9A000",
+          "name": "ENDER LILIES: Quietus of the Knights",
+          "versions": [
+            "1.1.5c"
+          ]
+        },
+        {
+          "id": "0100EF901E552000",
+          "name": "ENDER MAGNOLIA: Bloom in the Mist",
+          "versions": [
+            "1.1.1"
+          ]
+        },
+        {
+          "id": "0100F9600E746000",
+          "name": "ESP Ra.De. \u03a8",
+          "versions": [
+            "1.4.1"
+          ]
+        },
+        {
+          "id": "01004200189F4000",
+          "name": "Factorio",
+          "versions": [
+            "2.0.76"
+          ]
+        },
+        {
+          "id": "0100D440269E8000",
+          "name": "Farming Simulator 26: Nintendo Switch Edition",
+          "versions": [
+            "1.0.1.0"
+          ]
+        },
+        {
+          "id": "010070E022546000",
+          "name": "Fate/hollow ataraxia REMASTERED",
+          "versions": [
+            "1.0.2 b723"
+          ]
+        },
+        {
+          "id": "010023301E41C000",
+          "name": "Fate/stay night REMASTERED",
+          "versions": [
+            "1.4.1"
+          ]
+        },
+        {
+          "id": "01001C8016B4E000",
+          "name": "FIFA 23 Legacy Edition",
+          "versions": [
+            "1.0.3",
+            "1.0.0"
+          ]
+        },
+        {
+          "id": "0100AA201415C000",
+          "name": "FINAL FANTASY V",
+          "versions": [
+            "1.2.0_5"
+          ]
+        },
+        {
+          "id": "0100AA001415E000",
+          "name": "FINAL FANTASY VI",
+          "versions": [
+            "1.2.1_5"
+          ]
+        },
+        {
+          "id": "0100A5B00BDC6000",
+          "name": "FINAL FANTASY VII",
+          "versions": [
+            "1.0.3_5"
+          ]
+        },
+        {
+          "id": "01008B900DC0A000",
+          "name": "FINAL FANTASY VIII Remastered",
+          "versions": [
+            "1.0.1_5"
+          ]
+        },
+        {
+          "id": "0100073011382000",
+          "name": "Fitness Boxing 2: Rhythm & Exercise",
+          "versions": [
+            "1.2.0"
+          ]
+        },
+        {
+          "id": "0100B1C0249B4000",
+          "name": "Frostpunk",
+          "versions": [
+            "1.0.1"
+          ]
+        },
+        {
+          "id": "010012F017576000",
+          "name": "Game Boy Advance \u2013 Nintendo Classics",
+          "versions": [
+            "3.2.0"
+          ]
+        },
+        {
+          "id": "0100C62011050000",
+          "name": "Game Boy \u2013 Nintendo Classics",
+          "versions": [
+            "3.1.0"
+          ]
+        },
+        {
+          "id": "0100C3C012718000",
+          "name": "Grand Theft Auto III \u2013 The Definitive Edition",
+          "versions": [
+            "1.0.8"
+          ]
+        },
+        {
+          "id": "010065A014024000",
+          "name": "Grand Theft Auto: San Andreas \u2013 The Definitive Edition",
+          "versions": [
+            "1.0.8"
+          ]
+        },
+        {
+          "id": "0100182014022000",
+          "name": "Grand Theft Auto: Vice City \u2013 The Definitive Edition",
+          "versions": [
+            "1.0.8"
+          ]
+        },
+        {
+          "id": "0100B6800B5C8000",
+          "name": "Graveyard Keeper",
+          "versions": [
+            "1.0.0.4633"
+          ]
+        },
+        {
+          "id": "0100005027A18000",
+          "name": "Graveyard Keeper 2",
+          "versions": [
+            "1.0.5"
+          ]
+        },
+        {
+          "id": "0100453012FEA000",
+          "name": "Green Hell",
+          "versions": [
+            "1.0"
+          ]
+        },
+        {
+          "id": "0100DC800A602000",
+          "name": "GRID Autosport",
+          "versions": [
+            "1.10.1_70328"
+          ]
+        },
+        {
+          "id": "0100F300169B6000",
+          "name": "GRIME",
+          "versions": [
+            "1.3.9"
+          ]
+        },
+        {
+          "id": "010003402954C000",
+          "name": "GRIME II",
+          "versions": [
+            "1.3.19000"
+          ]
+        },
+        {
+          "id": "01007E100456C000",
+          "name": "Guacamelee! 2",
+          "versions": [
+            "1.0.4"
+          ]
+        },
+        {
+          "id": "01003620068EA000",
+          "name": "Hand of Fate 2",
+          "versions": [
+            "1.0.5"
+          ]
+        },
+        {
+          "id": "0100F7E00C70E000",
+          "name": "Hogwarts Legacy",
+          "versions": [
+            "1.0.5"
+          ]
+        },
+        {
+          "id": "0100001019F6E000",
+          "name": "Horizon Chase 2",
+          "versions": [
+            "1.6.9"
+          ]
+        },
+        {
+          "id": "0100BC60099FE000",
+          "name": "Iconoclasts",
+          "versions": [
+            "1.15p"
+          ]
+        },
+        {
+          "id": "01004A600EC0A000",
+          "name": "Immortals Fenyx Rising",
+          "versions": [
+            "1.3.4"
+          ]
+        },
+        {
+          "id": "0100D2D009028000",
+          "name": "INSIDE",
+          "versions": [
+            "1.0.3"
+          ]
+        },
+        {
+          "id": "010092A0172E4000",
+          "name": "It Takes Two",
+          "versions": [
+            "1.0.3"
+          ]
+        },
+        {
+          "id": "010017A0128C4000",
+          "name": "JoJo's Bizarre Adventure: All-Star Battle R",
+          "versions": [
+            "2.3.3"
+          ]
+        },
+        {
+          "id": "010090C022978000",
+          "name": "KINGDOM HEARTS - HD 1.5+2.5 ReMIX -",
+          "versions": [
+            "1.0.0"
+          ]
+        },
+        {
+          "id": "04004D300C5AE001",
+          "name": "Kirby and the Forgotten Land \u2013 Nintendo Switch 2 Edition + Star-Crossed World",
+          "versions": [
+            "1.1.0"
+          ]
+        },
+        {
+          "id": "0100A8E016236000",
+          "name": "Kirby's Dream Buffet",
+          "versions": [
+            "1.0.0",
+            "1.0.0a"
+          ]
+        },
+        {
+          "id": "0100830004FB6000",
+          "name": "L.A. Noire",
+          "versions": [
+            "1.2"
+          ]
+        },
+        {
+          "id": "01003A30012C0000",
+          "name": "LEGO\u00ae CITY UNDERCOVER",
+          "versions": [
+            "1.0.2"
+          ]
+        },
+        {
+          "id": "010052A00B5D2000",
+          "name": "LEGO Harry Potter Collection",
+          "versions": [
+            "1.0.1"
+          ]
+        },
+        {
+          "id": "01006F600FFC8000",
+          "name": "LEGO\u00ae MARVEL Super Heroes",
+          "versions": [
+            "1.0.1"
+          ]
+        },
+        {
+          "id": "010042D00D900000",
+          "name": "LEGO\u00ae Star Wars\u2122: The Skywalker Saga",
+          "versions": [
+            "1.10.0"
+          ]
+        },
+        {
+          "id": "0100E7A019246000",
+          "name": "Library Of Ruina",
+          "versions": [
+            "1.03"
+          ]
+        },
+        {
+          "id": "01002FC00412C000",
+          "name": "Little Nightmares",
+          "versions": [
+            "1.0.4"
+          ]
+        },
+        {
+          "id": "010097100EDD6000",
+          "name": "Little Nightmares II",
+          "versions": [
+            "1.4"
+          ]
+        },
+        {
+          "id": "010066101A55A000",
+          "name": "Little Nightmares III",
+          "versions": [
+            "1.2.2"
+          ]
+        },
+        {
+          "id": "0100D2C024D06000",
+          "name": "Love Is All Around 2",
+          "versions": [
+            "1.16.0.223"
+          ]
+        },
+        {
+          "id": "0100748009A28000",
+          "name": "Manual Samuel",
+          "versions": [
+            "1.0.0"
+          ]
+        },
+        {
+          "id": "010019401051C000",
+          "name": "Mario Strikers: Battle League",
+          "versions": [
+            "1.3.2"
+          ]
+        },
+        {
+          "id": "01002D4007AE0000",
+          "name": "Mega Man Legacy Collection",
+          "versions": [
+            "1.0.3"
+          ]
+        },
+        {
+          "id": "010099801C4FA000",
+          "name": "METAL GEAR SOLID: Peace Walker - Master Collection Version",
+          "versions": [
+            "1.3.0"
+          ]
+        },
+        {
+          "id": "0100C6F01C4F8000",
+          "name": "METAL GEAR SOLID: Peace Walker - Master Collection Version (Japan)",
+          "versions": [
+            "1.3.0"
+          ]
+        },
+        {
+          "id": "0100D4900E82C000",
+          "name": "Metro 2033 Redux",
+          "versions": [
+            "1.0.0"
+          ]
+        },
+        {
+          "id": "01006C100EC08000",
+          "name": "Minecraft Dungeons",
+          "versions": [
+            "1.17.0.0"
+          ]
+        },
+        {
+          "id": "0100D71004694000",
+          "name": "Minecraft for Nintendo Switch",
+          "versions": [
+            "1.26.62"
+          ]
+        },
+        {
+          "id": "01007C6012CC8000",
+          "name": "Minecraft Legends",
+          "versions": [
+            "1.18.19068.0"
+          ]
+        },
+        {
+          "id": "01006BD001E06000",
+          "name": "Minecraft: Nintendo Switch Edition",
+          "versions": [
+            "1.0.17"
+          ]
+        },
+        {
+          "id": "01000D3015088000",
+          "name": "Mini Motorways",
+          "versions": [
+            "1.22"
+          ]
+        },
+        {
+          "id": "01000A001E978000",
+          "name": "MIO: Memories in Orbit",
+          "versions": [
+            "1.2.0.0"
+          ]
+        },
+        {
+          "id": "0100A3E015E2C000",
+          "name": "MIYAMOTO",
+          "versions": [
+            "1.0.0"
+          ]
+        },
+        {
+          "id": "01006F7001D10000",
+          "name": "Monster Boy and the Cursed Kingdom",
+          "versions": [
+            "1.0.5"
+          ]
+        },
+        {
+          "id": "0100A0D02127E000",
+          "name": "Monument Valley",
+          "versions": [
+            "1.0.643"
+          ]
+        },
+        {
+          "id": "010078C021280000",
+          "name": "Monument Valley 2",
+          "versions": [
+            "1.0.385"
+          ]
+        },
+        {
+          "id": "0100EC70226F0000",
+          "name": "Monument Valley 3",
+          "versions": [
+            "1.5.20461"
+          ]
+        },
+        {
+          "id": "0100F2200C984000",
+          "name": "Mortal Kombat 11",
+          "versions": [
+            "1.0.26"
+          ]
+        },
+        {
+          "id": "01006BB00800A000",
+          "name": "NARUTO SHIPPUDEN\u2122: Ultimate Ninja\u00ae STORM 3 Full Burst",
+          "versions": [
+            "1.0.1"
+          ]
+        },
+        {
+          "id": "01003F800CF5C000",
+          "name": "NARUTO SHIPPUDEN: ULTIMATE NINJA STORM 4 ROAD TO BORUTO",
+          "versions": [
+            "1.1.0"
+          ]
+        },
+        {
+          "id": "0100D2D0190A4000",
+          "name": "NARUTO X BORUTO Ultimate Ninja STORM CONNECTIONS",
+          "versions": [
+            "1.7.1"
+          ]
+        },
+        {
+          "id": "0100CBF022E18000",
+          "name": "NBA 2K26",
+          "versions": [
+            "1.10"
+          ]
+        },
+        {
+          "id": "0100918018510000",
+          "name": "NEEDY STREAMER OVERLOAD",
+          "versions": [
+            "1.4.0"
+          ]
+        },
+        {
+          "id": "0100921006A04000",
+          "name": "Night in the Woods",
+          "versions": [
+            "1.0.2"
+          ]
+        },
+        {
+          "id": "01002AF014F4C000",
+          "name": "NINJA GAIDEN 3: Razor's Edge",
+          "versions": [
+            "1.0.1"
+          ]
+        },
+        {
+          "id": "0100781020710000",
+          "name": "NINJA GAIDEN: Ragebound",
+          "versions": [
+            "1.0.7"
+          ]
+        },
+        {
+          "id": "0100E2F014F46000",
+          "name": "NINJA GAIDEN \u03a3",
+          "versions": [
+            "1.0.4"
+          ]
+        },
+        {
+          "id": "0100696014F4A000",
+          "name": "NINJA GAIDEN \u03a32",
+          "versions": [
+            "1.0.2"
+          ]
+        },
+        {
+          "id": "0100BE7013E06000",
+          "name": "Ni no Kuni II: Revenant Kingdom PRINCE\u2019S EDITION",
+          "versions": [
+            "1.10"
+          ]
+        },
+        {
+          "id": "0100C9A00ECE6000",
+          "name": "Nintendo 64 \u2013 Nintendo Classics",
+          "versions": [
+            "4.2.0"
+          ]
+        },
+        {
+          "id": "0100D870045B6000",
+          "name": "Nintendo Entertainment System \u2013 Nintendo Classics",
+          "versions": [
+            "9.1.0"
+          ]
+        },
+        {
+          "id": "040057C02159A000",
+          "name": "Nintendo Switch 2 Welcome Tour",
+          "versions": [
+            "?"
+          ]
+        },
+        {
+          "id": "0100D2F00D5C0000",
+          "name": "Nintendo Switch Sports",
+          "versions": [
+            "1.5.0"
+          ]
+        },
+        {
+          "id": "01007D7001D0E000",
+          "name": "Oceanhorn",
+          "versions": [
+            "1.0.1"
+          ]
+        },
+        {
+          "id": "01006CB010840000",
+          "name": "Oceanhorn 2: Knights of the Lost Realm",
+          "versions": [
+            "1.1"
+          ]
+        },
+        {
+          "id": "0100BE1025DA8000",
+          "name": "Opus Magnum: Complete Edition",
+          "versions": [
+            "1.4.1"
+          ]
+        },
+        {
+          "id": "01003DC0144B6000",
+          "name": "Outer Wilds",
+          "versions": [
+            "1.1.15.1027"
+          ]
+        },
+        {
+          "id": "01006FD0080B2000",
+          "name": "Overcooked! 2",
+          "versions": [
+            "1.0.19"
+          ]
+        },
+        {
+          "id": "0100F28011892000",
+          "name": "Overcooked! All You Can Eat",
+          "versions": [
+            "1.0.12"
+          ]
+        },
+        {
+          "id": "01009B900401E000",
+          "name": "Overcooked! Special Edition",
+          "versions": [
+            "1.1.1"
+          ]
+        },
+        {
+          "id": "0100FA801DB0A000",
+          "name": "PARANORMASIGHT: The Mermaid's Curse",
+          "versions": [
+            "1.1.1"
+          ]
+        },
+        {
+          "id": "01006E5019C5A000",
+          "name": "PARANORMASIGHT: The Seven Mysteries of Honjo",
+          "versions": [
+            "1.2"
+          ]
+        },
+        {
+          "id": "010036F01AE9E000",
+          "name": "Pentiment",
+          "versions": [
+            "1.3.2"
+          ]
+        },
+        {
+          "id": "0100DCD01525A000",
+          "name": "Persona 3 Portable",
+          "versions": [
+            "1.0.2"
+          ]
+        },
+        {
+          "id": "0100801011C3E000",
+          "name": "Persona 5 Strikers",
+          "versions": [
+            "1.0.0"
+          ]
+        },
+        {
+          "id": "010087701B092000",
+          "name": "Persona 5 Tactica",
+          "versions": [
+            "1.1.0"
+          ]
+        },
+        {
+          "id": "0100CB000A142000",
+          "name": "Phoenix Wright: Ace Attorney Trilogy",
+          "versions": [
+            "1.1.0"
+          ]
+        },
+        {
+          "id": "01008C50239BE000",
+          "name": "Plants vs. Zombies: Replanted for Nintendo Switch\u2122",
+          "versions": [
+            "1.5.1"
+          ]
+        },
+        {
+          "id": "0100554023408000",
+          "name": "Pok\u00e9mon FireRed Version",
+          "versions": [
+            "1.0.0"
+          ]
+        },
+        {
+          "id": "010008C01E742000",
+          "name": "Pok\u00e9mon Friends",
+          "versions": [
+            "1.1.5"
+          ]
+        },
+        {
+          "id": "010034D02340E000",
+          "name": "Pok\u00e9mon LeafGreen Version",
+          "versions": [
+            "1.0.0"
+          ]
+        },
+        {
+          "id": "0100187003A36000",
+          "name": "Pok\u00e9mon: Let's Go, Eevee!",
+          "versions": [
+            "1.0.2"
+          ]
+        },
+        {
+          "id": "010003F003A34000",
+          "name": "Pok\u00e9mon: Let's Go, Pikachu!",
+          "versions": [
+            "1.0.2"
+          ]
+        },
+        {
+          "id": "010018E011D92000",
+          "name": "Pok\u00e9mon Shining Pearl",
+          "versions": [
+            "1.3.0"
+          ]
+        },
+        {
+          "id": "0100B3F000BE2000",
+          "name": "POKK\u00c9N TOURNAMENT DX",
+          "versions": [
+            "1.3.3"
+          ]
+        },
+        {
+          "id": "01005FF002E2A000",
+          "name": "Rayman Legends: Definitive Edition",
+          "versions": [
+            "1.2"
+          ]
+        },
+        {
+          "id": "040000B0196AA000",
+          "name": "Red Dead Redemption: Nintendo Switch 2 Edition",
+          "versions": [
+            "v458752"
+          ]
+        },
+        {
+          "id": "010050F00BC1A000",
+          "name": "Resident Evil",
+          "versions": [
+            "1.0.0"
+          ]
+        },
+        {
+          "id": "0100EA300DE6E000",
+          "name": "R\u00e9ussir : Code de la route",
+          "versions": [
+            "1.0.1"
+          ]
+        },
+        {
+          "id": "01000B20117B8000",
+          "name": "Re:ZERO -Starting Life in Another World- The Prophecy of the Throne",
+          "versions": [
+            "1.0.0"
+          ]
+        },
+        {
+          "id": "0100D800117F4000",
+          "name": "Re:ZERO -Starting Life in Another World- The Prophecy of the Throne",
+          "versions": [
+            "1.0.2"
+          ]
+        },
+        {
+          "id": "0100AAA00ACBE000",
+          "name": "Risk of Rain",
+          "versions": [
+            "1.0.3"
+          ]
+        },
+        {
+          "id": "010076D00E4BA000",
+          "name": "Risk of Rain 2",
+          "versions": [
+            "1.4.1"
+          ]
+        },
+        {
+          "id": "0100D1801A0F4000",
+          "name": "Risk of Rain Returns",
+          "versions": [
+            "1.0.5"
+          ]
+        },
+        {
+          "id": "010069C00401A000",
+          "name": "RIVE: Ultimate Edition",
+          "versions": [
+            "1.22"
+          ]
+        },
+        {
+          "id": "0100CD4012DCA000",
+          "name": "ROMANCE OF THE THREE KINGDOMS XIV with Power-Up Kit (Asia)",
+          "versions": [
+            "1.1.1"
+          ]
+        },
+        {
+          "id": "010045301B86C000",
+          "name": "Romancing SaGa 2: Revenge of the Seven",
+          "versions": [
+            "1.1.0"
+          ]
+        },
+        {
+          "id": "0100D0400D27A000",
+          "name": "Romancing SaGa 3",
+          "versions": [
+            "1.0.2"
+          ]
+        },
+        {
+          "id": "0100E000191B4000",
+          "name": "Rune Factory 3 Special",
+          "versions": [
+            "1.0.4"
+          ]
+        },
+        {
+          "id": "01003AF0200B0000",
+          "name": "Rune Factory: Guardians of Azuma",
+          "versions": [
+            "1.1.4"
+          ]
+        },
+        {
+          "id": "0100D5501857E000",
+          "name": "Sam & Max: The Devil's Playhouse",
+          "versions": [
+            "1.8.0"
+          ]
+        },
+        {
+          "id": "01000AA018F24000",
+          "name": "SANABI",
+          "versions": [
+            "1.0.11"
+          ]
+        },
+        {
+          "id": "010055700CEA8000",
+          "name": "SD GUNDAM G GENERATION CROSS RAYS",
+          "versions": [
+            "1.6.3"
+          ]
+        },
+        {
+          "id": "0100B3C014BDA000",
+          "name": "SEGA Genesis \u2013 Nintendo Switch Online",
+          "versions": [
+            "3.1.1"
+          ]
+        },
+        {
+          "id": "0100F7300B24E000",
+          "name": "Sega Mega Drive Classics",
+          "versions": [
+            "1.0.2"
+          ]
+        },
+        {
+          "id": "01008310154C4000",
+          "name": "Shadowrun: Dragonfall - Director's Cut",
+          "versions": [
+            "1.3.0"
+          ]
+        },
+        {
+          "id": "0100C610154CA000",
+          "name": "Shadowrun: Hong Kong - Extended Edition",
+          "versions": [
+            "1.3.0"
+          ]
+        },
+        {
+          "id": "0100371013B3E000",
+          "name": "Shadowrun Returns",
+          "versions": [
+            "1.3.0"
+          ]
+        },
+        {
+          "id": "0100430013120000",
+          "name": "Shantae",
+          "versions": [
+            "1.0.1"
+          ]
+        },
+        {
+          "id": "010031101D400000",
+          "name": "Shantae Advance: Risky Revolution",
+          "versions": [
+            "1.0.925387"
+          ]
+        },
+        {
+          "id": "0100AE0003424000",
+          "name": "Shantae: Half-Genie Hero",
+          "versions": [
+            "1.05"
+          ]
+        },
+        {
+          "id": "0100ADA012370000",
+          "name": "Shantae: Risky's Revenge - Director's Cut",
+          "versions": [
+            "1.01"
+          ]
+        },
+        {
+          "id": "010049901D704000",
+          "name": "Shin chan: Shiro and the Coal Town",
+          "versions": [
+            "1.0.2"
+          ]
+        },
+        {
+          "id": "010046701B488000",
+          "name": "SHINOBI: Art of Vengeance",
+          "versions": [
+            "1.21"
+          ]
+        },
+        {
+          "id": "0100B62017E68000",
+          "name": "Shovel Knight Dig",
+          "versions": [
+            "2.0.3"
+          ]
+        },
+        {
+          "id": "010057D0021E8000",
+          "name": "Shovel Knight: Treasure Trove",
+          "versions": [
+            "4.2"
+          ]
+        },
+        {
+          "id": "010044500C182000",
+          "name": "Sid Meier's Civilization VI",
+          "versions": [
+            "1.2.19"
+          ]
+        },
+        {
+          "id": "0100C3601518C000",
+          "name": "Sid Meier's Civilization VII",
+          "versions": [
+            "1.5.0.1"
+          ]
+        },
+        {
+          "id": "01007B5017A12000",
+          "name": "Sifu",
+          "versions": [
+            "0.1"
+          ]
+        },
+        {
+          "id": "010026300BA4A000",
+          "name": "Slay the Spire",
+          "versions": [
+            "1.0"
+          ]
+        },
+        {
+          "id": "0100FBD013AB6000",
+          "name": "SnowRunner",
+          "versions": [
+            "1.0.42"
+          ]
+        },
+        {
+          "id": "0100111004460000",
+          "name": "SONIC FORCES",
+          "versions": [
+            "1.1.0"
+          ]
+        },
+        {
+          "id": "01001270012B6000",
+          "name": "SONIC FORCES",
+          "versions": [
+            "1.1.0"
+          ]
+        },
+        {
+          "id": "01004AD014BF0000",
+          "name": "Sonic Frontiers",
+          "versions": [
+            "1.4.1"
+          ]
+        },
+        {
+          "id": "01006E001823C000",
+          "name": "Sonic Racing: CrossWorlds",
+          "versions": [
+            "1.41"
+          ]
+        },
+        {
+          "id": "01005EA01C0FC000",
+          "name": "SONIC X SHADOW GENERATIONS",
+          "versions": [
+            "1.10"
+          ]
+        },
+        {
+          "id": "01008F2005154000",
+          "name": "South Park: The Fractured But Whole",
+          "versions": [
+            "1.05"
+          ]
+        },
+        {
+          "id": "010095300B6A4000",
+          "name": "South Park: The Stick of Truth",
+          "versions": [
+            "1.01"
+          ]
+        },
+        {
+          "id": "01007EC013ABC000",
+          "name": "Spelunky 2",
+          "versions": [
+            "1.28.0"
+          ]
+        },
+        {
+          "id": "01003BC0000A0000",
+          "name": "Splatoon 2",
+          "versions": [
+            "5.5.2"
+          ]
+        },
+        {
+          "id": "0100C2500FC20000",
+          "name": "Splatoon 3",
+          "versions": [
+            "12.0.0"
+          ]
+        },
+        {
+          "id": "0100A0902789A000",
+          "name": "SpongeBob SquarePants: Titans of the Tide",
+          "versions": [
+            "1.4.0"
+          ]
+        },
+        {
+          "id": "01002CC003FE6000",
+          "name": "Starlink: Battle for Atlas",
+          "versions": [
+            "1.0.6"
+          ]
+        },
+        {
+          "id": "0100EBF00E702000",
+          "name": "STAR OCEAN First Departure R",
+          "versions": [
+            "1.0.0"
+          ]
+        },
+        {
+          "id": "010065301A2E0000",
+          "name": "Star Ocean: The Second Story R",
+          "versions": [
+            "1.1.0"
+          ]
+        },
+        {
+          "id": "010040701B948000",
+          "name": "STAR WARS\u2122: Battlefront Classic Collection",
+          "versions": [
+            "1.0.4"
+          ]
+        },
+        {
+          "id": "010025801CEA8000",
+          "name": "stitch.",
+          "versions": [
+            "1.2"
+          ]
+        },
+        {
+          "id": "0100ED400EEC2000",
+          "name": "STORY OF SEASONS: Friends of Mineral Town",
+          "versions": [
+            "1.0.5"
+          ]
+        },
+        {
+          "id": "0100DAE01E4C8000",
+          "name": "STORY OF SEASONS: Grand Bazaar",
+          "versions": [
+            "1.5.0"
+          ]
+        },
+        {
+          "id": "010075101EF84000",
+          "name": "Stray",
+          "versions": [
+            "1.6.0"
+          ]
+        },
+        {
+          "id": "0100B87017D94000",
+          "name": "SUPER BOMBERMAN R 2",
+          "versions": [
+            "1.3.1"
+          ]
+        },
+        {
+          "id": "0100277011F1A000",
+          "name": "Super Mario Bros. 35",
+          "versions": [
+            "1.0.2"
+          ]
+        },
+        {
+          "id": "040015100B514001",
+          "name": "Super Mario Bros. Wonder \u2013 Nintendo Switch 2 Edition + Meetup in Bellabel Park",
+          "versions": [
+            "1.2.1"
+          ]
+        },
+        {
+          "id": "010036B0034E4000",
+          "name": "Super Mario Party",
+          "versions": [
+            "1.1.0"
+          ]
+        },
+        {
+          "id": "010001701248C000",
+          "name": "Super Monkey Ball Banana Mania",
+          "versions": [
+            "1.0.4"
+          ]
+        },
+        {
+          "id": "01008D300C50C000",
+          "name": "Super Nintendo Entertainment System \u2013 Nintendo Classics",
+          "versions": [
+            "6.0.0"
+          ]
+        },
+        {
+          "id": "0100E12013C1A000",
+          "name": "Tactics Ogre: Reborn",
+          "versions": [
+            "1.0.6"
+          ]
+        },
+        {
+          "id": "010006E0230AC000",
+          "name": "Tales of Eternia Remastered",
+          "versions": [
+            "2.0.0",
+            "2.1.0"
+          ]
+        },
+        {
+          "id": "0100FE701475A000",
+          "name": "Teenage Mutant Ninja Turtles: Shredder's Revenge",
+          "versions": [
+            "1.0.9"
+          ]
+        },
+        {
+          "id": "01005CF01E784000",
+          "name": "Teenage Mutant Ninja Turtles: Splintered Fate",
+          "versions": [
+            "2.1.1"
+          ]
+        },
+        {
+          "id": "0100DE501433A000",
+          "name": "Tetris\u00ae Effect: Connected",
+          "versions": [
+            "1.0.0"
+          ]
+        },
+        {
+          "id": "0100FAA020246000",
+          "name": "Tetris\u00ae Forever",
+          "versions": [
+            "1.0.7"
+          ]
+        },
+        {
+          "id": "01000A10041EA000",
+          "name": "The Elder Scrolls V: Skyrim",
+          "versions": [
+            "1.1.404.0"
+          ]
+        },
+        {
+          "id": "0100B620139D8000",
+          "name": "The Game Of Life 2",
+          "versions": [
+            "1.0.2"
+          ]
+        },
+        {
+          "id": "010012B020FDA000",
+          "name": "the Game Of Life for Nintendo Switch",
+          "versions": [
+            "1.1.1"
+          ]
+        },
+        {
+          "id": "01001920156C2000",
+          "name": "The Legend of Heroes: Trails from Zero",
+          "versions": [
+            "1.5.8"
+          ]
+        },
+        {
+          "id": "01008CB0156BC000",
+          "name": "The Legend of Heroes: Trails into Reverie",
+          "versions": [
+            "1.0.4"
+          ]
+        },
+        {
+          "id": "01003B4015BE4000",
+          "name": "The Sokoban",
+          "versions": [
+            "1.0.0"
+          ]
+        },
+        {
+          "id": "010092A00D43C000",
+          "name": "The Talos Principle",
+          "versions": [
+            "1.0.2"
+          ]
+        },
+        {
+          "id": "0100E67012924000",
+          "name": "The Witcher 3: Wild Hunt",
+          "versions": [
+            "4.04b"
+          ]
+        },
+        {
+          "id": "0100A0800E9C4000",
+          "name": "The Witcher 3: Wild Hunt \u2014 Complete Edition",
+          "versions": [
+            "4.04b"
+          ]
+        },
+        {
+          "id": "040012F028BC2000",
+          "name": "The Witcher 3: Wild Hunt \u2014 Nintendo Switch 2 Edition",
+          "versions": [
+            "5.01"
+          ]
+        },
+        {
+          "id": "0100C1500B82E000",
+          "name": "The World Ends with You -Final Remix-",
+          "versions": [
+            "1.0.0"
+          ]
+        },
+        {
+          "id": "0100E910103B4000",
+          "name": "Thronebreaker: The Witcher Tales",
+          "versions": [
+            "1.0.2"
+          ]
+        },
+        {
+          "id": "010081D01E246000",
+          "name": "Ticket To Ride",
+          "versions": [
+            "1.10.0"
+          ]
+        },
+        {
+          "id": "0100092021C80000",
+          "name": "Tomb Raider: Definitive Edition",
+          "versions": [
+            "1.0.4"
+          ]
+        },
+        {
+          "id": "010024601BB16000",
+          "name": "Tomb Raider I-III Remastered Starring Lara Croft",
+          "versions": [
+            "1.1.4"
+          ]
+        },
+        {
+          "id": "010051F0207B2000",
+          "name": "Tomodachi Life: Living the Dream",
+          "versions": [
+            "1.0.2"
+          ]
+        },
+        {
+          "id": "01002C9022770000",
+          "name": "Trails in the Sky 1st Chapter",
+          "versions": [
+            "1.0.6"
+          ]
+        },
+        {
+          "id": "01001E9023920000",
+          "name": "Trails in the Sky 1st Chapter (Asia)",
+          "versions": [
+            "1.0.6.1"
+          ]
+        },
+        {
+          "id": "010057A01E4D4000",
+          "name": "TSUKIHIME A piece of blue glass moon",
+          "versions": [
+            "1.0.2"
+          ]
+        },
+        {
+          "id": "0100CD701434C000",
+          "name": "Twelve Minutes",
+          "versions": [
+            "1.0.1"
+          ]
+        },
+        {
+          "id": "0100D4A012FF2000",
+          "name": "Two Point Campus",
+          "versions": [
+            "10.2.144623"
+          ]
+        },
+        {
+          "id": "010031200E044000",
+          "name": "Two Point Hospital",
+          "versions": [
+            "1.0.14"
+          ]
+        },
+        {
+          "id": "01007330027EE000",
+          "name": "ULTRA STREET FIGHTER II: The Final Challengers",
+          "versions": [
+            "1.1.1"
+          ]
+        },
+        {
+          "id": "0100F0E0136BE000",
+          "name": "Uncharted Waters IV with Power-Up Kit HD Version",
+          "versions": [
+            "1.0.2"
+          ]
+        },
+        {
+          "id": "01008F4014A74000",
+          "name": "UnMetal",
+          "versions": [
+            "1.2.0"
+          ]
+        },
+        {
+          "id": "010042C011476000",
+          "name": "Unrailed!",
+          "versions": [
+            "1.0.12"
+          ]
+        },
+        {
+          "id": "010082400BCC6000",
+          "name": "Untitled Goose Game",
+          "versions": [
+            "1.1.2"
+          ]
+        },
+        {
+          "id": "01005C600AC68000",
+          "name": "Valkyria Chronicles 4",
+          "versions": [
+            "1.0.0"
+          ]
+        },
+        {
+          "id": "010040502453E000",
+          "name": "Vampire Crawlers",
+          "versions": [
+            "v1.5.1"
+          ]
+        },
+        {
+          "id": "010089A0197E4000",
+          "name": "Vampire Survivors",
+          "versions": [
+            "1.14.111"
+          ]
+        },
+        {
+          "id": "010022D016030000",
+          "name": "Voice of Cards: The Beasts of Burden",
+          "versions": [
+            "1.0.1"
+          ]
+        },
+        {
+          "id": "0100C39012E2A000",
+          "name": "Voice of Cards: The Forsaken Maiden",
+          "versions": [
+            "1.0.3"
+          ]
+        },
+        {
+          "id": "010071400F836000",
+          "name": "Voice of Cards: The Isle Dragon Roars",
+          "versions": [
+            "1.0.3"
+          ]
+        },
+        {
+          "id": "01007CB025C58000",
+          "name": "Volcano Princess",
+          "versions": [
+            "1.0.2"
+          ]
+        },
+        {
+          "id": "01000F0002BB6000",
+          "name": "Wargroove",
+          "versions": [
+            "2.1.7"
+          ]
+        },
+        {
+          "id": "0100AD401A2F0000",
+          "name": "Wargroove 2",
+          "versions": [
+            "1.2.12"
+          ]
+        },
+        {
+          "id": "0100CAA026246000",
+          "name": "Warhammer Survivors",
+          "versions": [
+            "1.0.0"
+          ]
+        },
+        {
+          "id": "0100563010E0C000",
+          "name": "WarioWare: Get It Together!",
+          "versions": [
+            "1.0.0"
+          ]
+        },
+        {
+          "id": "010045B018EC2000",
+          "name": "WarioWare: Move It!",
+          "versions": [
+            "1.0.0"
+          ]
+        },
+        {
+          "id": "010038900DFE0000",
+          "name": "What Remains of Edith Finch",
+          "versions": [
+            "1.0.0"
+          ]
+        },
+        {
+          "id": "0100E05011350000",
+          "name": "Wingspan",
+          "versions": [
+            "1.7.723"
+          ]
+        },
+        {
+          "id": "0100751018DBA000",
+          "name": "WITCH ON THE HOLY NIGHT",
+          "versions": [
+            "1.0.3"
+          ]
+        },
+        {
+          "id": "01009040091E0000",
+          "name": "Wolfenstein II: The New Colossus",
+          "versions": [
+            "1.2"
+          ]
+        },
+        {
+          "id": "0100041018810000",
+          "name": "WRC Generations - The FIA WRC Official Game",
+          "versions": [
+            "1.2.2"
+          ]
+        },
+        {
+          "id": "0100D0B00FB74000",
+          "name": "XCOM 2 Collection",
+          "versions": [
+            "1.0.3"
+          ]
+        },
+        {
+          "id": "0400E95004038001",
+          "name": "Xenoblade Chronicles 2 \u2013 Nintendo Switch 2 Edition",
+          "versions": [
+            "3.0.1"
+          ]
+        },
+        {
+          "id": "0100C9F009F7A000",
+          "name": "Xenoblade Chronicles 2: Torna - The Golden Country",
+          "versions": [
+            "2.0.1"
+          ]
+        },
+        {
+          "id": "0400FF500E34A001",
+          "name": "Xenoblade Chronicles: Definitive Edition \u2013 Nintendo Switch 2 Edition",
+          "versions": [
+            "2.0.0"
+          ]
+        },
+        {
+          "id": "0100453019AA8000",
+          "name": "Xenoblade Chronicles X: Definitive Edition",
+          "versions": [
+            "1.0.1"
+          ]
+        },
+        {
+          "id": "0400453019AA8001",
+          "name": "Xenoblade Chronicles X: Definitive Edition \u2013 Nintendo Switch 2 Edition",
+          "versions": [
+            "2.0.0"
+          ]
+        },
+        {
+          "id": "0100C9801FEE6000",
+          "name": "Yakuza Kiwami",
+          "versions": [
+            "1.01"
+          ]
+        },
+        {
+          "id": "010051D010FC2000",
+          "name": "Yo-kai Gakuen Y: Waiwai Gakuen Seikatsu",
+          "versions": [
+            "4.0.0"
+          ]
+        },
+        {
+          "id": "010086C00AF7C000",
+          "name": "Yo-kai Watch 4 PuraPura",
+          "versions": [
+            "2.2.0"
+          ]
+        },
+        {
+          "id": "010002D00632E000",
+          "name": "Yoku's Island Express",
+          "versions": [
+            "1.0.2"
+          ]
+        }
+      ],
+      "updated_games": [
+        {
+          "id": "0400C3F00006E000",
+          "name": "Mario Kart World",
+          "versions": [
+            "v0",
+            "1.8.0"
+          ]
+        },
+        {
+          "id": "0400486024DEC000",
+          "name": "The Legend of Zelda: Ocarina of Time",
+          "versions": [
+            "1.1.1"
+          ]
+        }
+      ],
+      "removed_games": [],
+      "catalog_profiles": 463,
+      "translation_chain": "a631c2b3d069",
+      "review": "docs/upstream-reviews/2026-12-06.md",
+      "preserved_exceptions": [
+        "Easy immutable cloud history, explicit conflicts and recovery-before-play",
+        "Primary-user continuity; additional local account saves remain independent",
+        "Directory RomFS and opt-in shader/developer-cache pruning",
+        "Source-matched metadata-only native reader and original bundle/signing identities"
+      ],
+      "contributions": [
+        {
+          "repository": "nalancer08/nxnative-easy",
+          "pr": 58,
+          "head": "3c96e4783426354930603588a1975926c24c691f"
+        },
+        {
+          "repository": "nalancer08/nxnative-easy",
+          "pr": 53,
+          "head": "bf6141aa769550fadaaf07ce4bb94335d3b5a74f"
+        },
+        {
+          "repository": "EltonGu/nxnative-easy",
+          "commit": "36a0d4a7e3668b4494b319934ea2aeccdb419bbc"
+        },
+        {
+          "repository": "EltonGu/nxnative-easy",
+          "commit": "457aa566d4320004d3abddb118a0dd1ca4d08295"
+        }
+      ]
     }
   ],
   "deferred_features": [
@@ -3386,15 +6147,17 @@
       "reason": "Original cloud policy remains excluded. Custom append-only revisions, explicit conflict resolution, two-folder recovery journal, verified backups and native launcher integration implemented on 2026-11-02. Synthetic native tests and unsigned builds do not establish real iCloud/device delivery.",
       "status": "custom_runtime_implemented_pending_physical_validation",
       "review": "docs/upstream-reviews/2026-10-29-ecosystem.md",
-      "latest_recheck": "2026-11-02",
-      "latest_review": "docs/icloud-saves.md"
+      "latest_recheck": "2026-12-31",
+      "latest_review": "docs/upstream-reviews/2026-12-31.md"
     },
     {
       "upstream_sha": "b62b1c54d04e596366f5b497a24292fafb0442ed",
       "feature": "Original mutable cloud save choices",
       "status": "excluded_redundant_with_custom_runtime",
       "reason": "The optional frontend choice improves upstream, but its default newer-wins arbitration and ten-backup pruning remain incompatible with Easy immutable parented history, leases and two-folder recovery.",
-      "review": "docs/upstream-reviews/2026-11-09.md"
+      "review": "docs/upstream-reviews/2026-11-09.md",
+      "latest_recheck": "2026-12-31",
+      "latest_review": "docs/upstream-reviews/2026-12-31.md"
     }
   ],
   "latest_ecosystem_review": {

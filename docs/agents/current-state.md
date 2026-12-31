@@ -2,6 +2,14 @@
 
 Read this file when resuming, then check Git status and public release metadata. It is a compact record, not evidence that pending work has shipped.
 
+## Release source — 2026-12-31
+
+Easy 1.39.0/build 68 targets original main 2b815c3acc72, 1,307 commits beyond 52f772374; PR #93. Catalog: 790 standalone applications (695 Switch / 95 Switch 2), 327 added applications and 12 added internal program profiles. Preserve canonical main and original authorship. Final source/tag/signature and public updater proof belong to external `maintenance-20261231/release-final` receipts; this paragraph alone does not establish shipping.
+
+Retained: Easy immutable cloud graphs, explicit divergent copies, two-folder recovery, identities, directory transfer, named four-profile editor, source-matched native inspection and portable source/runtime separation. New universal Mac host uses signed GameData bundles; keep both legacy/new output recognition. iOS clean quit waits for snapshot completion; no persistent iOS flock across suspension. Original mutable/pruned sync remains excluded.
+
+Gates and failure lessons are in `docs/upstream-reviews/2026-12-31.md`: real M2 transform conversion, deferred target-barrier reset, sanitizer-only private Metal publication bridge with active negative control, compact 2,008-byte shader object, directory format-check/retry fix (#70), native UIKit title-transition capture and all retained save/control checks. Do not widen thresholds, discard failed evidence, conflate a reviewer proposal with integration, or use player saves for tests. AOT extractor source is unchanged. Both exclusively owned task simulators were officially deleted. Keep shared SDKs/devices, source worktrees, distribution archives, current useful game caches and all saves; remove only completed owned build/results/capture stages.
+
 ## Release source — 2026-12-06
 
 Previous published baseline: Easy 1.37.0/build 66 at efe98a148921. Easy 1.38.0/build 67 integrates PR #65 into main; final first-parent engine version is 1.0.20. Original PR #58 and #53 are marked merged, retaining their authors. External review checkout: `maintenance-20261206/candidate`. Do not reset main or reuse the November candidate.
