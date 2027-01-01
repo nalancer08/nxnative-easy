@@ -3,6 +3,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import refresh_cache as cache
@@ -33,6 +34,17 @@ class Graphics(unittest.TestCase):
     def pack(self):
         preview, _ = cache.report(self.game)
         return cache.compress(self.game, preview['token'])
+
+    def test_invalid_chain_header_leaves_cache_untouched(self):
+        header = self.game / 'dm/gfx/nvn/dmsh_chain.h'
+        header.parent.mkdir(parents=True)
+        before = self.ios.read_bytes()
+        with patch.object(cache, 'REPO', self.game):
+            for invalid in ('', '#define DMSH_CHAIN "invalid"', '// #define DMSH_CHAIN "123456789abc"'):
+                header.write_text(invalid)
+                with self.assertRaisesRegex(ValueError, 'DMSH_CHAIN'):
+                    cache.advice(self.game, TITLE, 'ios')
+        self.assertEqual(self.ios.read_bytes(), before)
 
     def test_round_trip_and_restore_only_needed_destinations(self):
         original = self.ios.read_bytes()

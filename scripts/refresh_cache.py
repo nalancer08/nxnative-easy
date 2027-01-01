@@ -21,7 +21,10 @@ CHUNK = 2 << 20
 
 def chain():
     header = (REPO / 'dm/gfx/nvn/dmsh_chain.h').read_text()
-    return re.search(r'#define DMSH_CHAIN "([0-9a-f]{12})"', header)[1]
+    match = re.search(r'^#define DMSH_CHAIN "([0-9a-f]{12})"$', header, re.MULTILINE)
+    if match is None:
+        raise ValueError('Missing or invalid DMSH_CHAIN in dmsh_chain.h')
+    return match[1]
 
 
 def library_tools():
