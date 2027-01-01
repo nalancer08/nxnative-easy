@@ -341,7 +341,7 @@ VStack(alignment:.leading,spacing:12) {
     private func revisionRow(_ revision:SaveRevision)->some View {
         HStack(spacing:14) {
             Image(systemName:"clock.arrow.circlepath").foregroundStyle(EasyDesign.accent)
-            VStack(alignment:.leading,spacing:5) {Text(revision.device).font(.callout.bold());Text(Date(timeIntervalSince1970:revision.date).formatted(date:.abbreviated,time:.shortened)+(revision.version.isEmpty ? "" : " · "+revision.version)).font(EasyDesign.metadata).foregroundStyle(EasyDesign.muted)}
+            VStack(alignment:.leading,spacing:5) {Text(revision.label(text)).font(.callout.bold());Text(Date(timeIntervalSince1970:revision.date).formatted(date:.abbreviated,time:.shortened)+(revision.version.isEmpty ? "" : " · "+revision.version)).font(EasyDesign.metadata).foregroundStyle(EasyDesign.muted)}
             Spacer()
             Button(text("Guardar copia")){saves.download(repo:repo,revision:revision)}.buttonStyle(EasySecondaryStyle()).disabled(saves.busy || saves.cloud==nil || saves.cloudIssue != nil)
             Menu {Button(text("Preparar para Switch")){reviewRevision(revision)}}label:{Image(systemName:"ellipsis")}.menuStyle(EasyMenuStyle(compact:true)).fixedSize().disabled(saves.busy || saves.cloud==nil || saves.cloudIssue != nil).accessibilityLabel(text("Más opciones"))

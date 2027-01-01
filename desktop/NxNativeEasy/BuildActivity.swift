@@ -23,6 +23,7 @@ struct BuildActivity {
     private(set) var history:[BuildStage]=[]
     private(set) var eta:Double?
     private(set) var estimated=false
+    private(set) var shaderDecision:String?
     private(set) var shaderCacheReason:String?
     private(set) var scheduledShaders:Int?
     static func displayName(_ name:String)->String {
@@ -48,10 +49,11 @@ struct BuildActivity {
             if let size=try? handle.seekToEnd() {
                 try? handle.seek(toOffset:size>524288 ? size-524288 : 0)
                 if let data=try? handle.readToEnd() {
-                    let previous=history,previousReason=shaderCacheReason,previousScheduled=scheduledShaders
+                    let previous=history,previousDecision=shaderDecision,previousReason=shaderCacheReason,previousScheduled=scheduledShaders
                     self=BuildActivity();receive(data)
                     let recovered=history
                     history=previous.filter {old in !recovered.contains(where:{$0.id==old.id})}+recovered
+                    shaderDecision=shaderDecision ?? previousDecision
                     if shaderCacheReason==nil {shaderCacheReason=previousReason;scheduledShaders=previousScheduled}
                 }
             }
@@ -73,6 +75,10 @@ struct BuildActivity {
         if let k=obj["k"] as? Int {stageNumber=k}
         if let n=obj["n"] as? Int,n>0 {stages=n}
         if event=="stage" || event=="step" {fraction=nil;count="";eta=nil;estimated=false}
+        if event=="shader_plan",let decision=obj["decision"] as? String,["reuse","rebuild"].contains(decision) {
+            shaderDecision=decision
+            record("Shader plan: "+decision)
+        }
         if event=="shaders_stale",let reason=obj["reason"] as? String,["chain","inputs"].contains(reason) {
             shaderCacheReason=reason
             scheduledShaders=(obj["count"] as? Int).flatMap {$0>=0 ? $0 : nil}

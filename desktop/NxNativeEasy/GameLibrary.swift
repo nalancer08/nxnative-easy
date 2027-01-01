@@ -22,7 +22,7 @@ enum GameInputShape {
 import Combine
 import CryptoKit
 
-private func boundedLibraryData(_ url:URL)throws->Data {
+func boundedLibraryData(_ url:URL)throws->Data {
     let stream=try FileHandle(forReadingFrom:url)
     defer {try? stream.close()}
     let data=try stream.read(upToCount:1048577) ?? Data()
@@ -89,6 +89,7 @@ struct OwnedGameOutput:Identifiable {
                 output.version=info["CFBundleShortVersionString"] as? String ?? mac["version"] as? String
             }
         }
+        if output.titleID==nil {output.titleID=ios["title_id"] as? String}
         if let id=output.titleID,id.range(of:"^[0-9A-Fa-f]{16}$",options:.regularExpression)==nil {output.titleID=nil}
         if output.titleID==nil {
             let ids=((try? fm.contentsOfDirectory(at:output.folder,includingPropertiesForKeys:nil)) ?? []).compactMap {url->String? in

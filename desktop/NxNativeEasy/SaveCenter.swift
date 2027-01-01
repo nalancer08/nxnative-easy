@@ -5,8 +5,17 @@ import UniformTypeIdentifiers
 struct SaveRevision:Codable,Identifiable {
     let id,title,path,device,version:String
     let date:Double
+    var player:String? = nil
+    var playerNumber:Int {
+        guard let player, player.range(of:"^user[2-8]$",options:.regularExpression) != nil else {return 1}
+        return Int(player.suffix(1)) ?? 1
+    }
+    func label(_ text:(String)->String)->String {
+        device + " · " + text("Jugador") + " " + String(playerNumber)
+    }
 }
 struct SavePreview:Decodable {
+    var player:String? = nil
     let title:String?
     let version:String?
     let device:String?
@@ -87,10 +96,12 @@ struct SavePreview:Decodable {
             if let cached=defaults.data(forKey:"cloudLibrary.cache.v1"),cached.count<=1048576,let value=try? JSONDecoder().decode(CloudCache.self,from:cached),value.bookmark==data {
                 revisions=value.revisions.compactMap{item in
                     guard item.title.range(of:"^[0-9A-F]{16}$",options:.regularExpression) != nil,item.id.range(of:"^[0-9a-f]{64}$",options:.regularExpression) != nil,item.date.isFinite else{return nil}
-                    let expected=url.appendingPathComponent("nxnative-saves-v1/"+item.title+"/"+item.id+".nxsave")
+                    guard item.player == nil || item.player == "default" || item.playerNumber > 1 else {return nil}
+                    let sub = item.playerNumber == 1 ? "" : "user\(item.playerNumber)/"
+                    let expected=url.appendingPathComponent("nxnative-saves-v1/"+item.title+"/"+sub+item.id+".nxsave")
                     // Never trust a cached absolute path. Rebuild it from the
                     // selected folder's bookmark and bounded title/hash IDs.
-                    return SaveRevision(id:item.id,title:item.title,path:expected.path,device:item.device,version:item.version,date:item.date)
+                    return SaveRevision(id:item.id,title:item.title,path:expected.path,device:item.device,version:item.version,date:item.date,player:item.player)
                 }
                 knownCloudTitles=(value.titles ?? revisions.map(\.title)).filter{$0.range(of:"^[0-9A-F]{16}$",options:.regularExpression) != nil}
             }
@@ -199,7 +210,7 @@ struct SavePreview:Decodable {
     }
     func download(repo:URL,revision:SaveRevision) {
         guard !busy,cloud != nil else{return}
-        let panel=NSSavePanel();panel.nameFieldStringValue="Save-"+revision.title+"-"+String(Int(revision.date))+".zip"
+        let panel=NSSavePanel();panel.nameFieldStringValue="Save-"+revision.title+"-P"+String(revision.playerNumber)+"-"+String(Int(revision.date))+".zip"
         guard panel.runModal() == .OK,let destination=panel.url else{return}
         request(repo:repo,["op":"inspect","source":revision.path,"kind":"account"]) {checked in
             guard let fingerprint=checked["fingerprint"] as? String else {self.error="save_operation_failed";return}
@@ -342,7 +353,7 @@ struct SaveCenterView:View {
                     Button {importing=false;agreed=false;consoleReady=false;model.inspect(repo:repo,url:URL(fileURLWithPath:revision.path),revision:revision)} label:{
                         HStack(spacing:16) {
                             if let game=catalog.first(where:{$0.id==revision.title}) {GameArtworkView(game:game).frame(width:104,height:62).clipped().clipShape(RoundedRectangle(cornerRadius:8))}
-                            VStack(alignment:.leading,spacing:6) {Text(title(revision.title)).font(.headline);Text(revision.device+" · "+revision.version).font(EasyDesign.metadata).foregroundStyle(EasyDesign.muted)}
+                            VStack(alignment:.leading,spacing:6) {Text(title(revision.title)).font(.headline);Text(revision.label(text)+" · "+revision.version).font(EasyDesign.metadata).foregroundStyle(EasyDesign.muted)}
                             Spacer();Text(Date(timeIntervalSince1970:revision.date),style:.date).font(EasyDesign.metadata).foregroundStyle(EasyDesign.muted)
                             Image(systemName:"arrow.up.right").foregroundStyle(EasyDesign.accent)
                         }.padding(16).background(EasyDesign.panel,in:RoundedRectangle(cornerRadius:12)).foregroundStyle(EasyDesign.ink)
@@ -369,6 +380,13 @@ struct SaveCenterView:View {
                     VStack(alignment:.leading,spacing:14) {
                         Label(preview.title.map(title) ?? model.source?.lastPathComponent ?? text("Respaldo"),systemImage:"checkmark.shield").font(.title3.bold())
                         Text(String(preview.files)+" "+text("archivos verificados")+" · "+ByteCountFormatter.string(fromByteCount:Int64(preview.bytes),countStyle:.file)).font(.callout).foregroundStyle(EasyDesign.muted)
+                        if let revision=model.selectedRevision {
+                            Label(revision.label(text),systemImage:"person")
+                        } else if let player=preview.player {
+                            Label(text("Jugador")+" "+(player == "default" ? "1" : String(player.suffix(1))),systemImage:"person")
+                        } else {
+                            Text(text("Las partidas sin perfil se importan al jugador 1.")).font(.callout)
+                        }
                         if let version=preview.version {Label(text("Versión del juego")+" · "+version,systemImage:"tag").font(.callout)}
                         if preview.roots.contains("save_device") {Text(text("Incluye datos compartidos del juego. Se mantienen separados de la partida personal.")).font(EasyDesign.metadata).foregroundStyle(EasyDesign.muted)}
                         Text(text("El archivo original y el historial de iCloud se conservan. Esta operación prepara una copia nueva.")).font(.callout)

@@ -4022,8 +4022,12 @@ def build_shaders(py, repo, sh, xlate, env, logs, g, pkg_key=None, mac=False, se
             if not seen:
                 if PRUNE_STALE_CHAINS: prune_stale_chains(sh, chain); prune_shader_cache(sh, chain)
                 pack_libraries(sh, chain, None if mac else pull)   # folders from before this become the one file here
+            PROG.event('shader_plan', decision='reuse', target='mac' if mac else 'ios')
             PROG.end(f'{note}, reused (inputs unchanged)'); return out
     else: key = None
+    reason = ('no_fingerprint' if not pkg_key else 'pulling' if lost_pull else 'missing' if not shader_lib.has_library(libs)
+              else 'inputs' if note is None else 'reflection' if not shared_ok else 'tables')
+    PROG.event('shader_plan', decision='rebuild', target='mac' if mac else 'ios', reason=reason)
     rmtree(kmac)
     if not seen and (not mac or key is None or reused(kf, key) is None): rmtree(kf)
     if seen: rmtree(out)   # what a run leaves is what it built; its keys are in partial-keys.txt

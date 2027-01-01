@@ -2,8 +2,8 @@
 
 Connect iCloud in Easy on your Mac. Easy sets up **iCloud Drive → nxnative Easy →
 Saves** or keeps the custom folder you already chose. The Mac's iCloud account
-can be different from the account used to sign apps. Sync covers **User 1**.
-Other players keep separate local saves on each device.
+can be different from the account used to sign apps. **User 1** keeps the existing cloud folder and all its history.
+Additional users stay local until you link them in the game menu.
 Received saves bring their titles into your library, even without local game
 files. Open a cover to see destinations, received revisions and manual backups.
 **Add to play** starts guided preparation for Mac or iPhone/iPad and checks that
@@ -91,7 +91,29 @@ sign an IPA in Easy is separate; no signing login or paid developer membership
 is requested by this folder-based feature. On iOS the system folder picker and
 security-scoped bookmark provide access. After a signing-identity change, stale
 bookmark or permission revocation, choose the folder again. Do not grant access
-to another person's folder: this runtime has one local player per game.
+to someone else's account or folder. All players using that folder can see its
+contents. Player numbers separate progress, not access permissions.
+
+## Link another player
+
+Prepare both copies of the game with Easy 1.40 or later and matching game
+content. Back up old saves before updating. Install over the existing app
+with the same signing identity. Renewing an old IPA alone cannot add the menu.
+
+1. Select the local user in the game launcher. Enable sync for the game.
+2. Select **Link player** and confirm the local name and iCloud player number.
+3. On the other device, select that person's local user and choose the same
+   iCloud number. For example, Mac user 2 and iPhone user 4 can both pick
+   iCloud player 3. Open the game after the save check finishes.
+
+Additional players use numbers 2 through 8. Each link belongs to one game.
+Choose carefully. If a preference is lost, reconnect the original number.
+The game checks the local history before it lets a different number use it.
+Only the user selected before Play syncs automatically. Games that only write
+shared device data continue to use the primary history. This feature cannot
+split a shared game world into separate playthroughs. Raw backup folders
+without player metadata import into the primary profile. A verified native
+revision keeps its recorded player.
 
 ## If progress differs
 
@@ -122,11 +144,14 @@ The selected folder contains:
 
 ```text
 nxnative-saves-v1/<TITLE ID>/<SHA-256>.nxsave
+nxnative-saves-v1/<TITLE ID>/user2/<SHA-256>.nxsave   (similarly for user3 through user8)
 ```
 
 Every revision is one immutable file with bounded metadata and a checked archive
-containing both committed `save` and `save_device` trees, including guest-name
-extended attributes. It records title, single-player namespace, exact build/content
+containing committed data and guest-name extended attributes. The primary
+archive covers `save` and `save_device`. Secondary archives contain only that
+player's personal save. Each has a local `save_userN.nxe-cloud` vault and a
+player binding. Each revision records title, player number, exact build/content
 identity, informational game-app version, source device, informational date and parent revision IDs. No mutable
 "latest save" exists for two devices to overwrite. File coordination is local
 provider cooperation, not a distributed lock or proof of cloud delivery.

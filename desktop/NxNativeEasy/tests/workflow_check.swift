@@ -36,6 +36,7 @@ import Foundation
         try """
         import os,sys
         if os.getpgrp()!=os.getpid():os.setsid()
+        if sys.argv[1].endswith(".sh"): os.execv("/bin/bash",["/bin/bash"]+sys.argv[1:])
         os.execv(sys.executable,[sys.executable]+sys.argv[1:])
         """.write(to:desktop.appendingPathComponent("build_session.py"),atomically:true,encoding:.utf8)
         try """
@@ -50,6 +51,48 @@ import Foundation
         model.identifyGame();assert(model.inspecting);model.cancelInspection()
         try await Task.sleep(nanoseconds:250_000_000)
         assert(!model.inspecting && model.inspection==nil)
+        // A fake preparer with no signing, install, extraction or device access.
+        try """
+        set -eu
+        test "$1" = "--target"
+        echo "$2" >> order
+        if test "$2" = "ios"; then
+            [[ "$*" == *--full-only* ]] || exit 2
+            echo full >> order
+            exit 3
+        fi
+        mkdir -p "$3/Test.app/Contents/MacOS"
+        touch "$3/Test.app/Contents/MacOS/dmhost"
+        printf '{"app_path":"%s/Test.app"}' "$3" > "$3/nxnative-mac.json"
+        """.write(to:scripts.appendingPathComponent("prepare_ios.sh"),atomically:true,encoding:.utf8)
+        let title="010093801237C000", record=Data("{}".utf8)
+        func item(_ folder:URL,_ target:String,_ id:String) throws -> RefreshItem {
+            try record.write(to:folder.appendingPathComponent("nxnative-"+target+".json"))
+            return RefreshItem(folder:folder,title:id,name:"Example",target:target,split:false,record:record)
+        }
+        let mac=try item(game,"mac",title), ios=try item(game,"ios",title)
+        let mismatch=try item(other,"mac","0100000000000000"), changed=try item(other,"ios",title)
+        try Data("{ }".utf8).write(to:other.appendingPathComponent("nxnative-ios.json"))
+        var output=OwnedGameOutput(item:OwnedGame(id:"test",folder:game.path,added:Date()))
+        output.titleID=title;output.macApp=game;output.iosIPA=file
+        let choices=RefreshItem.choices([output,output],catalog:[])
+        assert(choices.count==2 && !choices[1].split)
+        let queue=GameRefreshQueue(), before=model.folder, split=model.splitIOS
+        var finished:[String]=[]
+        let jobs=[mismatch,changed,ios,mac,mac]
+        await queue.run(jobs,source:model,canStart:{true},finished:{job,_ in finished.append(job.id)})
+        assert(queue.states[mismatch.id] == .invalid && queue.states[changed.id] == .changed)
+        assert(queue.states[ios.id] == .failed && queue.states[mac.id] == .ready)
+        assert(finished == [mac.id] && !queue.running && model.folder==before && model.splitIOS==split)
+        let log=repo.appendingPathComponent("order")
+        let order=try String(contentsOf:log,encoding:.utf8)
+        assert(order=="ios\nfull\nmac\n")
+        let job=Task { await queue.run([ios,mismatch],source:model,canStart:{true},finished:{_,_ in assertionFailure()}) }
+        while !queue.running {await Task.yield()}
+        queue.remove(mismatch.id);queue.cancel()
+        await job.value
+        let after=try String(contentsOf:log,encoding:.utf8)
+        assert(after==order && queue.states.values.allSatisfy{$0 == .cancelled})
         print("Workflow PASS: shared chooser/drop validation, target-first flow, one-folder ambiguity, repository/symlink rejection, busy guard and unchanged source/key bytes")
     }
 }

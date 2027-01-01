@@ -44,3 +44,19 @@ the Easy release/build that received the successful install/renew receipt. The
 current Easy release is displayed beside them. Existing installations lacking
 those fields say **Not recorded**. No timestamp-based migration invents them.
 Renewing an IPA updates signing provenance while retaining preparation provenance.
+
+## Update games
+
+Use the list icon next to **Engine** in the library. Pick any previously
+prepared Mac and iPhone/iPad outputs, then choose **Prepare selected**.
+The queue respects each saved output location and full or split IPA choice.
+It checks the original game again before each build. A changed preparation
+record or a mismatched game skips that row. A failed build leaves the other
+rows available. Pause after the active build, remove a waiting item or cancel
+the queue. Stay in Easy until the queue finishes. Pending jobs are in memory.
+
+The graphics note is an estimate. The engine checks the actual shader inputs
+and tools during preparation and reports reuse or a rebuild in the activity
+log. For iPhone or iPad, open the game in your library when ready to install.
+Review the device and signing account before confirming. No connected phone
+is required to prepare the builds.

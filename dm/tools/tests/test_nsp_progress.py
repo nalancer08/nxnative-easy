@@ -483,8 +483,12 @@ class ShadersStale(unittest.TestCase):
     def test_no_cached_libraries_has_no_event(self):
         self.assertEqual(self.events(self.run_step('json', caches=[])), [])
 
-    def test_reused_libraries_have_no_event(self):
-        self.assertEqual(self.events(self.run_step('json', chain_dir='b-NEW', stamp='aaaa', reuse=True)), [])
+    def test_reused_libraries_report_reuse_without_a_stale_event(self):
+        reused = self.run_step('json', chain_dir='b-NEW', stamp='aaaa', reuse=True)
+        self.assertEqual(self.events(reused), [])
+        for output, decision in [(reused, 'reuse'), (self.run_step('json'), 'rebuild')]:
+            plans = [event for event in map(json.loads, output.splitlines()) if event['ev'] == 'shader_plan']
+            self.assertEqual([(p['decision'], p['target']) for p in plans], [(decision, 'mac')])
 
     def test_event_precedes_rebuild_with_same_message(self):
         es = [json.loads(line) for line in self.run_step('json').splitlines()]

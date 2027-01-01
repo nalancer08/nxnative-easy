@@ -41,13 +41,19 @@ Choose where to save the result and click **Prepare game**.
 
 Use an iPhone with A17 Pro or newer or an iPad with M1 or newer, running iOS or iPadOS 26 or later. [Installation and signature renewal](docs/game-maintenance.md)
 
+## Update several games
+
+Click the list icon next to **Engine**. In **Update games**, select the Mac and iPhone/iPad builds you want, then click **Prepare selected**. Easy checks your graphics cache and prepares one build at a time. Open the game in your library to install the new iPhone or iPad build.
+
+If only the signature is expiring, click **Renew signature** on the game instead. You can also [compress generated graphics](docs/game-options-and-cleanup.md#compress-cached-graphics) to save disk space.
+
 ## Pick up your save on another device
 
 Use the same game version and DLC on both devices. In the game's launch menu on iPhone or iPad, tap **Enable save sync** and select the folder Easy uses on your Mac. The default is **iCloud Drive → nxnative Easy → Saves**.
 
-![iPhone launch menu showing Enable save sync and the iCloud Drive folder](docs/readme/iphone-en.webp)
+![iPhone launch menu showing Alex as local User 3 and the Link player option](docs/readme/iphone-en.webp)
 
-Save in the game and close it. On the other device, wait for the save check to finish before playing. iCloud sync covers **User 1**. Other profiles keep their saves on the device. If both copies changed, Easy keeps both and lets you choose. [Setup and backups](docs/icloud-saves.md)
+Save in the game and close it. On the other device, wait for the save check to finish before playing. **User 1** keeps the original history. For another user, prepare the game with Easy 1.40 or later on both devices, then tap **Link player** and choose the same iCloud player number on each. Each player has a separate history. If both copies changed, Easy keeps both and lets you choose. [Setup and backups](docs/icloud-saves.md)
 
 ## Test your controller on Mac
 

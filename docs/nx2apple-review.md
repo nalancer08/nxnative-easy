@@ -11,43 +11,58 @@ history only. NX2Apple ships its own launcher, packaging and runtime changes.
 We reviewed the source and documentation without running NX2Apple. The
 [launcher walkthrough](https://github.com/LNPANDY/NX2Apple/blob/6a781068132079ed8ff066a51dc9c6825a552657/README.md)
 inspired the screenshots in Easy's READMEs. Those show Easy's own views with
-sample data. The following changes are proposals.
+sample data.
 
-### Recommended order
+### Changes in Easy 1.40
 
 1. **Explain an update before it starts.** Easy already [renews an existing
    IPA](game-maintenance.md) and [checks shader caches during a build](../scripts/build_ipa_from_nsp.py).
    NX2Apple's [precheck](https://github.com/LNPANDY/NX2Apple/blob/6a781068132079ed8ff066a51dc9c6825a552657/frontend/Sources/NXCore/RefreshPrecheck.swift)
    separates reusable shaders, a shader rebuild, missing content and a full
-   rebuild. Show the reason and the affected destination before confirmation.
-   Have the build recheck that same decision if inputs change. Test unchanged
-   inputs, a changed shader toolchain, stale tables and a missing cache.
+   rebuild. Easy shows a [platform-specific estimate](../scripts/refresh_cache.py)
+   before preparation. The engine rechecks inputs, toolchain and paired
+   reflection data. The build log records the actual reuse decision.
 2. **Show how much disk space a faster rebuild costs.** Their
    [build record](https://github.com/LNPANDY/NX2Apple/blob/6a781068132079ed8ff066a51dc9c6825a552657/frontend/Sources/NXCore/BuildSeedCache.swift)
    and [compression scan](https://github.com/LNPANDY/NX2Apple/blob/6a781068132079ed8ff066a51dc9c6825a552657/frontend/Sources/NXCore/SeedCompression.swift)
-   describe reusable intermediate files. Measure those files separately from
-   the installed game, IPA and original packages. Extend [Easy's cleanup
-   preview](game-options-and-cleanup.md) with the effect of deleting each
-   cache. Compare actual bytes and rebuild times before enabling compression.
+   describe reusable intermediate files. [Easy's cleanup preview](game-options-and-cleanup.md)
+   measures eligible NVN shader images separately, offers reversible
+   compression and reports bytes saved. Compression is opt-in. Savings
+   depend on the game and decompression adds work to the next preparation.
 3. **Queue several updates.** Their [queue builder](https://github.com/LNPANDY/NX2Apple/blob/6a781068132079ed8ff066a51dc9c6825a552657/frontend/Sources/NX2Apple/RefreshQueueBuilder.swift)
-   retains a destination for each game. Keep [one active build](frontend-library.md)
-   in Easy. Show queued games, allow cancellation, and confirm the device and
-   signing identity again before writing to a phone. Test disconnection and
-   cancellation between games.
+   retains a destination for each game. [Easy’s queue](game-maintenance.md#update-games)
+   runs one build at a time. You can pause, remove waiting rows or cancel.
+   Each installation still has its own device and signing review.
 4. **Sync each player separately.** NX2Apple uses distinct cloud archives for
    secondary players on [Mac](https://github.com/LNPANDY/NX2Apple/blob/6a781068132079ed8ff066a51dc9c6825a552657/frontend/Sources/NXCore/CloudSaveSync.swift)
    and [iOS](https://github.com/LNPANDY/NX2Apple/blob/6a781068132079ed8ff066a51dc9c6825a552657/frontend-ios/Sources/ShellHost/CloudSaveSyncCheck.swift).
-   [Easy syncs User 1](icloud-saves.md). Keep existing saves readable, confirm
-   which players correspond across devices and isolate the history of each
-   player. Test mismatched slot order, offline edits on both devices and
-   recovery of both copies before enabling this for existing libraries.
+   Easy keeps the original primary history and supports [explicit links
+   for players 2–8](icloud-saves.md#link-another-player). Tests cover
+   mismatched slot order, offline edits on two devices, switching accounts
+   in one session and recovery with both copies retained.
 
-### Keep separate for now
+### One iPhone app for several games
 
-NX2Apple's [multi-game iOS shell](https://github.com/LNPANDY/NX2Apple/blob/6a781068132079ed8ff066a51dc9c6825a552657/frontend/Sources/NXCore/ShellInstall.swift)
-puts several games inside one app. Easy signs each game separately. Moving
-existing games would change their app identity and save containers. Require
-a tested backup, restore and rollback path before offering that migration.
+**Decision for 1.40** — Keep one installation per game. A separate app
+with a library can be prototyped alongside them. No phone migration runs
+in this version.
+
+NX2Apple's [installer](https://github.com/LNPANDY/NX2Apple/blob/6a781068132079ed8ff066a51dc9c6825a552657/frontend/Sources/NXCore/ShellInstall.swift)
+requests a separate framework per title, mirrors the frameworks outside the
+build folders and writes a library manifest for the Xcode project. The final
+app includes those frameworks. Changing the collection can require a new
+signed package. There is also an extra storage cost for the framework mirror.
+
+| Boundary | Evidence in Easy | What a second app must prove |
+| --- | --- | --- |
+| Launch | [iOS startup](../dm/ios/Sources/main.m) supports multiple programs of **one** title. They share a save location and compatibility manifest. | Package two independent titles and select their code, settings and content before launching either. Test a relaunch in the opposite order. |
+| Data | [Startup](../dm/ios/Sources/main.m) uses one Documents directory for saves, temporary data, album and SD files. The [launcher](../dm/ios/Sources/CloudSavePanel.swift) stores player links in the app defaults. | Give each title its own directories, preferences, player links, compatibility identity and recovery lock. Verify that identical slot numbers cannot expose another title’s save. |
+| Installation | [Preparation](../scripts/build_ios.py) rejects changes to an existing identity. [Export tests](../scripts/tests/test_game_export.py) protect the prior package during renewal. | Use a new app ID, retain the original apps, install a signed test package, interrupt a content transfer and renew the signature without resetting either title. |
+| Migration | The [save importer](../scripts/save_transfer.py) checks native snapshots against the selected title and content. | Copy verified backups into empty destinations, compare contents, then return to each standalone game. Leave originals untouched even after a successful round trip. |
+
+The existing multi-program path alone would send two games to the same
+local save directory. Verification so far covers the simulator menu and
+synthetic saves. A signed multi-game host still needs a physical test.
 
 ## Historical review · October 2026
 

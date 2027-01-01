@@ -272,6 +272,7 @@ struct PackageIdentityView:View {
         detectedFiles=PreparationFile.inspect(folder)
         identifyGame()
     }
+    @Published var queueOpen = false
     @Published var running = false
     @Published var phase = "Tu próximo juego empieza aquí."
     @Published var detail = "Elige su carpeta. Nosotros preparamos la IPA ligera."
@@ -300,12 +301,13 @@ struct PackageIdentityView:View {
     private var cancelled = false
     let repo: URL
     let defaults:UserDefaults
-    init(defaults:UserDefaults = .standard,sourceRepo:URL?=nil) {
+    init(defaults:UserDefaults = .standard,sourceRepo:URL?=nil,restore:Bool=true) {
         self.defaults=defaults
         language=EasyLanguage.load(defaults:defaults)
         let configured=Bundle.main.object(forInfoDictionaryKey:"NxNativeSource") as? String ?? ""
         repo=sourceRepo ?? PortableRuntime.source(configured:configured)
         splitIOS=defaults.object(forKey:"iosSplitGameData") as? Bool ?? true
+        guard restore else {return}
         refreshCatalog()
         if let path=defaults.string(forKey:"keysDirectory"), FileManager.default.fileExists(atPath:path+"/prod.keys") {
             keysFolder=URL(fileURLWithPath:path)
@@ -485,7 +487,9 @@ struct PackageIdentityView:View {
                 } else {
                     self.failed=true;self.showDetails=true;self.phase="No pudimos preparar el juego."
                     let log=self.transcript.lowercased()
-                    if log.contains("install and open full xcode") {
+                    if log.contains("free space to expand the compressed shader cache") {
+                        self.detail="Libera espacio para descomprimir los gráficos y vuelve a intentarlo."
+                    } else if log.contains("install and open full xcode") {
                         self.detail="Instala Xcode y ábrelo una vez. Después vuelve a intentar."
                     } else if log.contains("install xcode 27.2") {
                         self.detail="Instala Xcode 27.2 o posterior y ábrelo una vez. Después vuelve a intentar."
@@ -768,6 +772,9 @@ struct ContentView: View {
                             Label(model.isMac ? "Mac" : "iPhone / iPad",systemImage:model.isMac ? "desktopcomputer" : "ipad.and.iphone").font(.title2.bold())
                             Text(model.inspection?.name ?? model.gameName).font(.headline)
                             if let version=model.inspection?.display_version {Label(model.text("Versión a preparar")+": "+version,systemImage:"tag")}
+                            if let folder=model.folder,let title=model.inspection?.title_id {
+                                GraphicsPreview(repo:model.repo,folder:folder,title:title,target:model.target,text:model.text)
+                            }
                             Label(model.text(model.isKeylessInput ? "No necesita prod.keys" : "Llaves seleccionadas"),systemImage: model.isKeylessInput ? "checkmark.shield" : "key.horizontal").foregroundStyle(EasyDesign.muted)
                             VStack(alignment:.leading,spacing:10) {
                                 HStack(spacing:12) {
@@ -802,6 +809,9 @@ struct ContentView: View {
                                     .font(.system(size:12)).foregroundStyle(EasyDesign.muted)
                             }
                             if !model.activity.count.isEmpty {Text(model.activity.count).font(.system(size:12,design:.monospaced))}
+                            if let decision=model.activity.shaderDecision,model.activity.shaderCacheReason==nil {
+                                Label(model.text(decision == "reuse" ? "Se reutilizaron los gráficos verificados." : "Preparando los gráficos necesarios…"),systemImage:"cpu").font(.callout)
+                            }
                             if let reason=model.activity.shaderCacheReason {
                                 Label(model.text(reason=="chain" ? "El motor cambió: estamos actualizando los shaders del juego." : "El perfil cambió: estamos actualizando los shaders necesarios."),systemImage:"arrow.triangle.2.circlepath").font(.callout)
                                 if let count=model.activity.scheduledShaders {Text(model.text("Bibliotecas programadas")+": \(count)").font(EasyDesign.metadata.monospacedDigit()).foregroundStyle(EasyDesign.muted)}
@@ -993,7 +1003,7 @@ struct GameCatalogView:View {
         center.requestAuthorization(options:[.alert,.sound]){_,_ in}
     }
     static func post(success:Bool,game:String,target:String,text:(String)->String,defaults:UserDefaults) {
-        guard enabled(defaults),!NSApp.isActive,Bundle.main.bundleIdentifier != nil else {return}
+        guard enabled(defaults),Bundle.main.bundleIdentifier != nil,NSApp?.isActive == false else {return}
         let content=UNMutableNotificationContent();content.title=text(success ? "Tu juego está preparado" : "La preparación necesita atención")
         content.body=game+" · "+target;content.sound = .default;content.userInfo=["success":success]
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier:"build-"+UUID().uuidString,content:content,trigger:nil))

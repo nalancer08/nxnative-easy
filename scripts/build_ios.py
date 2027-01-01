@@ -63,6 +63,18 @@ def load_builder(package_metadata=None):
     builder.ROMFS_IMAGE = False
     # Easy's explicit cleanup preview owns deletion; preserve previous chains.
     builder.PRUNE_STALE_CHAINS = False
+    # Restore only regenerable files for this target. Let the engine match
+    # fingerprints, shared reflection, pulling support and compiler versions.
+    from refresh_cache import restore
+    original_shaders = builder.build_shaders
+
+    def prepared_shaders(py, repo, sh, xlate, env, logs, g, pkg_key=None, mac=False, seen=None, pull=None):
+        try:
+            restore(sh, builder.chain_of(repo), mac)
+        except (ValueError, OSError, EOFError) as error:
+            raise builder.BuildError(str(error)) from error
+        return original_shaders(py, repo, sh, xlate, env, logs, g, pkg_key, mac, seen, pull)
+    builder.build_shaders = prepared_shaders
     # Preserve the venv executable path: resolving its symlink selects global Python.
     builder.TOOL_PATHS.insert(0, str(Path(sys.executable).parent))
     if os.environ.get('NXE_BUNDLED_TOOLS'):
@@ -235,6 +247,8 @@ def main(argv=None):
         info = verify_ipa(output)
         actual_id = info['CFBundleIdentifier']
         if old_id and actual_id != old_id: raise ValueError('Built bundle ID changed unexpectedly; do not install.')
+        if state.get('title_id') and state['title_id'] != info.get('DMTitleID'):
+            raise ValueError('Title ID changed. Keep the existing installation and use a separate game folder.')
         settings['bundle_id'] = actual_id
         from split_ipa import split_ipa
         if os.environ.get('NXE_PROGRESS')=='json' and not args.full_only:
@@ -256,7 +270,7 @@ def main(argv=None):
             light.rmdir()
             output.unlink()  # Only this run's verified, redundant full IPA.
         output.with_name(output.name+'.idx').unlink(missing_ok=True)
-        record = dict(schema=1, **settings, version=info.get('CFBundleShortVersionString'), save_continuity=info.get('DMEasySaveContinuity', 0),
+        record = dict(schema=1, **settings, title_id=info.get('DMTitleID'), version=info.get('CFBundleShortVersionString'), save_continuity=info.get('DMEasySaveContinuity', 0),
                       **preparation_stamp(), light_ipa=None if args.full_only else str(export_folder/ipa_name), packaging="full" if args.full_only else "split", full_ipa=str(export_folder/ipa_name) if args.full_only else None, light_dir=None if args.full_only else str(export_folder), romfs_path=None if args.full_only else str(export_folder/'Datos/romfs'), export_folder=str(export_folder),export_parent=str(export_parent))
         publish(game,'ios',stage,export_folder,info,record)
         print('Game export:',export_folder,flush=True)

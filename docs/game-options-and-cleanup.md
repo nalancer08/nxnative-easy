@@ -24,3 +24,17 @@ file or active build stops cleanup. Original archives, complete apps, IPAs,
 RomFS/ExeFS, keys, save roots, exported ZIPs and source/tools are excluded. The
 next build can take longer after deleting caches. No migration or automatic
 cleanup is performed while updating the desktop app.
+
+## Compress cached graphics
+
+In a game's file options, open **Free build storage** and run **Review caches**.
+If Easy finds eligible generated NVN shader images, it shows their current
+size. Choose **Compress graphics** to keep the cache in a smaller form. The
+result shows the difference in file sizes. Filesystem allocation can differ.
+
+Easy checks each compressed file against its original before replacing the
+cache. An image that would grow stays uncompressed. The next preparation
+unpacks only the required generation, including shared tables for iOS, and
+checks the engine fingerprints. Leave enough free space for expansion. If a
+compressed archive fails its integrity check, Easy retains it and rebuilds the
+affected graphics. Original game packages, apps, IPAs and saves stay in place.

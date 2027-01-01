@@ -41,13 +41,19 @@ Elige dónde guardar el resultado y pulsa **Preparar juego**.
 
 Necesitas un iPhone con A17 Pro o posterior, o un iPad con M1 o posterior, con iOS o iPadOS 26 o superior. [Cómo instalar y renovar la firma](docs/game-maintenance.md)
 
+## Actualiza varios juegos
+
+Pulsa el icono de lista junto a **Motor**. En **Actualizar juegos**, marca las versiones de Mac y de iPhone/iPad que quieras y pulsa **Preparar selección**. Easy comprueba los gráficos guardados y prepara una versión a la vez. Para instalar en el iPhone o iPad, abre el juego en tu biblioteca.
+
+Si solo va a caducar la firma, pulsa **Renovar firma** en el juego. También puedes [comprimir los gráficos guardados](docs/game-options-and-cleanup.md#compress-cached-graphics) para liberar espacio.
+
 ## Continúa tu partida en otro dispositivo
 
 Usa la misma versión del juego y el mismo contenido adicional en ambos dispositivos. En el menú del juego en iPhone o iPad, pulsa **Activar sincronización** y selecciona la carpeta que usa Easy en tu Mac. Por defecto es **iCloud Drive → nxnative Easy → Saves**.
 
-![Menú de inicio en iPhone con el botón Activar sincronización y la carpeta de iCloud Drive](docs/readme/iphone-es.webp)
+![Menú de inicio en iPhone con el usuario local Alex y la opción Vincular jugador](docs/readme/iphone-es.webp)
 
-Guarda la partida y cierra el juego. En el otro dispositivo, espera a que termine la comprobación antes de jugar. iCloud sincroniza al **Usuario 1**. Las partidas de los demás perfiles se quedan en su dispositivo. Si las dos copias cambiaron, Easy conserva ambas y te deja elegir. [Configuración y respaldos](docs/icloud-saves.md)
+Guarda la partida y cierra el juego. En el otro dispositivo, espera a que termine la comprobación antes de jugar. El **Usuario 1** conserva su historial. Para otro usuario, prepara el juego con Easy 1.40 o posterior en ambos dispositivos. Pulsa **Vincular jugador** y elige el mismo número de jugador de iCloud en ambos. Cada jugador conserva su propio historial. Si las dos copias cambiaron, Easy conserva ambas y te deja elegir. [Configuración y respaldos](docs/icloud-saves.md)
 
 ## Prueba tu control en Mac
 

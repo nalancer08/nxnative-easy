@@ -39,7 +39,7 @@ than an API for live game/controller state.
    limits in [sideloading](sideloading.md) still apply.
 5. Browsing and searching remain available while a build runs; switching the
    active folder, rebuilding, removing entries, signing or updating the launcher
-   waits for the current operation. There is one active build, not a hidden queue.
+   waits for the current operation. Only one build runs at a time. Use [Update games](game-maintenance.md#update-games) to queue builds explicitly.
 6. **Remove from library** removes only the shortcut after confirmation. Source
    folders, outputs, save data and caches remain. Unavailable external drives or
    deleted outputs stay listed honestly; refreshing/reopening rechecks readiness.

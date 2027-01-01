@@ -25,7 +25,8 @@ struct LibraryWorkspace:View {
     @State private var adviceGeneration=UUID()
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private var occupied:Bool {model.running || updater.busy || sideload.blocksGameWork}
+    @State private var batchItems:[RefreshItem]=[]
+    private var occupied:Bool {model.queueOpen || model.running || updater.busy || sideload.blocksGameWork}
     init(model:BuildModel,library:GameLibrary,updater:AppUpdater,sideload:SideloadModel,saves:SaveCenterModel?=nil,localSaves:LocalSaveMonitor?=nil,initialEntryID:String?=nil,navigation:LauncherNavigation?=nil) {
         self.model=model;self.library=library;self.updater=updater;self.sideload=sideload
         _navigation=StateObject(wrappedValue:navigation ?? LauncherNavigation())
@@ -138,6 +139,14 @@ struct LibraryWorkspace:View {
         ToolbarItemGroup(placement:.primaryAction) {
             Button {page = .engine}label:{Label(model.text("Motor")+" "+(engine?.version ?? "—"),systemImage:"cpu").labelStyle(.titleAndIcon).lineLimit(1).fixedSize()}
                 .buttonStyle(EasyToolbarStyle(selected:page == .engine)).help(model.text("Historial del motor"))
+            if library.games.contains(where:{$0.ready && $0.titleID != nil}) {
+                Button {
+                    batchItems=RefreshItem.choices(library.games,catalog:model.catalog)
+                    model.queueOpen=true
+                } label: {Image(systemName:"list.bullet.rectangle")}
+                .buttonStyle(EasyToolbarStyle(icon:true)).disabled(occupied)
+                .help(model.text("Actualizar juegos")).accessibilityLabel(model.text("Actualizar juegos"))
+            }
             if model.running {Image(systemName:"hammer").foregroundStyle(EasyDesign.accent).help(model.text("Preparando tu juego…"))}
             if updater.visible && !model.running {
                 Button {reviewingUpdate=true}label:{Image(systemName:"arrow.down.circle.fill")}
@@ -189,7 +198,7 @@ struct LibraryWorkspace:View {
     }
     private var observingShell:some View {
         shell
-        .task {library.refresh();selectAvailableGame();refreshScope();sideload.canRefresh={!model.running && !updater.busy};updater.cleanInstalledStorage();Task{await updater.check()};checkBuildAdvice();engine=EngineHistory.load(repo:model.repo);saves.ensureManagedCloud(repo:model.repo);if !model.defaults.bool(forKey:"launcher.cloudWelcome.v1") {showCloudWelcome=true}}
+        .task {library.refresh();selectAvailableGame();refreshScope();sideload.canRefresh={!model.queueOpen && !model.running && !updater.busy};updater.cleanInstalledStorage();Task{await updater.check()};checkBuildAdvice();engine=EngineHistory.load(repo:model.repo);saves.ensureManagedCloud(repo:model.repo);if !model.defaults.bool(forKey:"launcher.cloudWelcome.v1") {showCloudWelcome=true}}
         .task(id:scenePhase){if scenePhase == .active {await updater.check();await sideload.watchConnections()}}
         .task(id:String(scenePhase == .active)+":"+(saves.cloud?.path ?? "")){if scenePhase == .active {await saves.watchCloud(repo:model.repo)}}
         .task(id:String(scenePhase == .active)+":"+entries.compactMap(\.titleID).sorted().joined(separator:",")){if scenePhase == .active {await localSaves.watch(titles:entries.compactMap(\.titleID))}}
@@ -222,6 +231,15 @@ struct LibraryWorkspace:View {
         .toolbarBackground(EasyDesign.background,for:.windowToolbar)
         .toolbarBackground(.visible,for:.windowToolbar)
         .alert(model.text("Ya tienes la versión más reciente."),isPresented:$updater.showNotice) {Button(model.text("Aceptar"),role:.cancel) {}}
+        .sheet(isPresented:$model.queueOpen,onDismiss:{
+            library.refresh();sideload.reloadExportedPackages();checkBuildAdvice()
+        }) {
+            GameRefreshSheet(model:model,items:batchItems,canStart:{
+                !model.running && !sideload.blocksGameWork && !updater.busy
+            },finished:{job,revision in
+                if let revision {library.recordBuild(folder:job.folder,target:job.target,revision:revision)}
+            }).tint(EasyDesign.accent).preferredColorScheme(.dark)
+        }
         .sheet(isPresented:$model.showSaves) {SavesHelpView(folder:model.folder,isMac:model.isMac,text:model.text,language:model.language)}
         .sheet(isPresented:$model.showSideload) {SideloadView(model:sideload,text:model.text).buttonStyle(EasySecondaryStyle()).tint(EasyDesign.accent)}
         .sheet(isPresented:$model.showAnalysis) {if let game=model.folder {GameAnalysisView(repo:model.repo,game:game,text:model.text)} else {Text(model.text("Primero selecciona la carpeta de un juego preparado.")).padding(24)}}

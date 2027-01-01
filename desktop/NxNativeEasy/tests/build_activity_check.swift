@@ -4,12 +4,14 @@ import Foundation
     static func main() throws {
         var activity=BuildActivity()
         let lines="""
+        {"ev":"shader_plan","decision":"reuse"}
         {"ev":"stage","k":2,"n":8,"name":"iOS shaders","step":"compiling"}
         {"ev":"progress","k":2,"name":"iOS shaders","done":15,"total":30,"unit":"shaders","frac":0.5}
         {"ev":"tool_log","source":"shader.log","msg":"Compilación ✓\\n"}
         """+"\n"
         // Deliberately split every UTF-8 byte, including the accent and checkmark.
         for byte in Data(lines.utf8) {activity.receive(Data([byte]))}
+        assert(activity.shaderDecision=="reuse" && activity.transcript.contains("Shader plan: reuse"))
         assert(activity.stageNumber==2 && activity.stages==8)
         assert(activity.fraction==0.5 && activity.count=="15 / 30 shaders")
         assert(activity.latest=="Compilación ✓" && activity.transcript.contains("[shader.log]"))
