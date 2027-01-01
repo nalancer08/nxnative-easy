@@ -1,7 +1,7 @@
 {
   "schema": 2,
-  "number": 386,
-  "version": "1.0.31",
+  "number": 387,
+  "version": "1.0.32",
   "versions": {
     "355": "1.0.0",
     "356": "1.0.1",
@@ -34,11 +34,19 @@
     "383": "1.0.28",
     "384": "1.0.29",
     "385": "1.0.30",
-    "386": "1.0.31"
+    "386": "1.0.31",
+    "387": "1.0.32"
   },
-  "revision": "9a89186c9443412cc2ebd81d3d8a5e14f1aac7ee",
+  "revision": "f65ea0d53f28b4d1386388d0d1976c714dcacbc1",
   "upstream": "2b815c3acc72b2463fabd09dd6fe234f3fce6416",
   "entries": [
+    {
+      "number": 387,
+      "version": "1.0.32",
+      "revision": "f65ea0d53f28b4d1386388d0d1976c714dcacbc1",
+      "date": "2026-12-31T22:14:56-06:00",
+      "title": "Keep independent cloud save histories for explicitly linked players on Mac and iOS"
+    },
     {
       "number": 386,
       "version": "1.0.31",
@@ -199,13 +207,6 @@
       "revision": "5d09c8feaf8582c97cce862166878b48344a67d2",
       "date": "2026-11-09T01:49:20-06:00",
       "title": "Guard archive test resources and isolate disk-reserve fixtures"
-    },
-    {
-      "number": 363,
-      "version": "1.0.8",
-      "revision": "1aceba444558019bef1f6f15465b7647d110d147",
-      "date": "2026-11-09T01:35:48-06:00",
-      "title": "Keep Mac-only Bluetooth links out of iOS and preserve save capabilities"
     }
   ],
   "sources": {
@@ -848,6 +849,10 @@
     "9a89186c9443412cc2ebd81d3d8a5e14f1aac7ee": 386,
     "2b647f5bd76fdf473fd03ed6d3bd99f63a52a688": 386,
     "1858d4ad3e8e26c4c175d4d9d9caccda5a99dd6a": 386,
-    "4db902e6c2ccf5a4cf5e0e0e322e3b52928f4b84": 386
+    "4db902e6c2ccf5a4cf5e0e0e322e3b52928f4b84": 386,
+    "d9ac5c239c00a99970431c612d0f0b9dfe492777": 386,
+    "f252cb15d24a8148eeeed64f647dba8209466b0d": 386,
+    "f65ea0d53f28b4d1386388d0d1976c714dcacbc1": 387,
+    "633b9ffb5b320558a9eff1215a232b4b6f2a9799": 387
   }
 }
