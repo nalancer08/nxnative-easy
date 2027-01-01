@@ -1,7 +1,9 @@
 # Continue your game between iPhone, iPad and Mac
 
-Open **Library → Connect iCloud** and choose a folder in iCloud Drive. Easy uses
-this Mac's system iCloud session; the account used to sign apps is independent.
+Connect iCloud in Easy on your Mac. Easy sets up **iCloud Drive → nxnative Easy →
+Saves** or keeps the custom folder you already chose. The Mac's iCloud account
+can be different from the account used to sign apps. Sync covers **User 1**.
+Other players keep separate local saves on each device.
 Received saves bring their titles into your library, even without local game
 files. Open a cover to see destinations, received revisions and manual backups.
 **Add to play** starts guided preparation for Mac or iPhone/iPad and checks that

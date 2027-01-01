@@ -1,26 +1,22 @@
 # nxnative Easy
 
-**English** · [Español](README-es.md) · [Website](https://nalancer08.github.io/nxnative-easy/)
+**[Download for Mac](https://github.com/nalancer08/nxnative-easy/releases/latest/download/nxnative-Easy-macOS-arm64.zip)** · **English** · [Español](README-es.md) · [Website](https://nalancer08.github.io/nxnative-easy/)
 
-A Mac game library built on [nxnative](https://github.com/seedds/nxnative). Add your own Switch game files, prepare them with a guided build, then play on Mac or install on iPhone and iPad.
+Organize your Switch games in one Mac library. Open a game to play on Mac, install it on your iPhone or iPad, or see which device sent your latest save.
+
+![Easy on Mac with Metroid Dread selected, the Play button, an iPhone save and installation status for both devices](docs/readme/library-en.webp)
+
+[View full size](docs/readme/library-en.webp) · [Metroid Dread test results](dm/games/010093801237C000/README.md)
+
+*The library, devices and saves use sample data.*
 
 ## Install Easy on your Mac
 
-**[Download nxnative Easy for Mac](https://github.com/nalancer08/nxnative-easy/releases/latest/download/nxnative-Easy-macOS-arm64.zip)**
-
-Double-click the ZIP, drag **nxnative Easy.app** into **Applications**, then open it there. The download contains the ready-to-open app.
+1. Open the ZIP, drag **nxnative Easy.app** into **Applications**, then open it from there.
+2. Preparing games requires an Apple silicon Mac with macOS 26.6 or later. [Install Xcode 27.2](https://developer.apple.com/news/releases/?id=10292026a) and open it once.
+3. For iPhone or iPad, install iOS platform support in **Xcode → Settings → Components**.
 
 If macOS asks you to approve the first launch of this download, go to **System Settings → Privacy & Security → Open Anyway** after trying to open the app. [Apple's instructions](https://support.apple.com/en-us/102445)
-
-## Before you start
-
-To prepare games, use an Apple silicon Mac with macOS 26.6 or later. Install Xcode 27.2 and open it once to finish setup. If you're preparing for iPhone or iPad, install iOS platform support in **Xcode → Settings → Components**. [Download Xcode](https://developer.apple.com/news/releases/?id=10292026a)
-
-1. In Easy, click **Add game**, choose Mac or iPhone/iPad, and select your own game files. Easy shows the title, version and detected updates. Encrypted Switch 1 packages also need your own `prod.keys`.
-2. Choose where to save the export and click **Prepare game**.
-3. **Mac:** play from your library. **iPhone or iPad:** connect by USB, unlock the device, and follow Easy's steps to sign and install with your Apple Account. Tap **Trust** on the device if asked.
-
-For mobile play, use an iPhone with A17 Pro or newer or an iPad with M1 or newer, running iOS or iPadOS 26+. [Installation and signature renewal](docs/game-maintenance.md)
 
 ## Compatibility
 
@@ -30,16 +26,37 @@ For mobile play, use an iPhone with A17 Pro or newer or an iPad with M1 or newer
 
 The catalog filters by console and searches by title or version. Each game note lists tested builds, devices and known limitations. Switch 2 preparation is available on Mac from a NUP or extracted game folder. [Switch 2 formats and requirements](docs/switch2.md)
 
-## Keep playing
+## Add your first game
 
-- Keep track of where each game is installed, when its signature expires, and when you need to prepare it again. [Game maintenance](docs/game-maintenance.md)
-- Test your controller on Mac and adjust the touch layout on iPhone or iPad. [Game options](docs/game-options-and-cleanup.md)
-- Continue a save between compatible Mac and iPhone/iPad builds using iCloud Drive. Easy keeps both copies when progress conflicts. [Set up iCloud saves](docs/icloud-saves.md)
+Click **Add game**, choose **Mac** or **iPhone / iPad**, then select your files. Easy includes no games or keys. Encrypted Switch 1 packages require your own `prod.keys`.
 
-Easy uses files you provide. Bring your own games and keys.
+Check which update will be applied before you build. Here Easy found the 1.0.0 base game and selected the 2.1.0 update.
+
+<img src="docs/readme/update-en.webp" width="462" alt="Easy identifies Metroid Dread and selects update 2.1.0 for the build.">
+
+Choose where to save the result and click **Prepare game**.
+
+- **On Mac**, open your library and click **Play**.
+- **On iPhone or iPad**, connect the device by USB, unlock it and tap **Trust** if prompted. Follow the steps in Easy to sign and install with your Apple Account.
+
+Use an iPhone with A17 Pro or newer or an iPad with M1 or newer, running iOS or iPadOS 26 or later. [Installation and signature renewal](docs/game-maintenance.md)
+
+## Pick up your save on another device
+
+Use the same game version and DLC on both devices. In the game's launch menu on iPhone or iPad, tap **Enable save sync** and select the folder Easy uses on your Mac. The default is **iCloud Drive → nxnative Easy → Saves**.
+
+![iPhone launch menu showing Enable save sync and the iCloud Drive folder](docs/readme/iphone-en.webp)
+
+Save in the game and close it. On the other device, wait for the save check to finish before playing. iCloud sync covers **User 1**. Other profiles keep their saves on the device. If both copies changed, Easy keeps both and lets you choose. [Setup and backups](docs/icloud-saves.md)
+
+## Test your controller on Mac
+
+Open **Settings → Controller**. Move the sticks and squeeze the triggers to check the response before launching a game. On iPhone and iPad you can also [customize the touch controls](docs/personal-ios.md#touch-editor).
+
+<img src="docs/readme/controller-en.webp" width="560" alt="Controller test showing A and RB pressed, both stick positions and trigger pressure.">
 
 ## Credits and resources
 
-[seedds/nxnative](https://github.com/seedds/nxnative) provides the engine and game profiles. Easy adds the library, guided preparation and device installation. [Original credits](README-original.md#acknowledgements) · [MIT license](LICENSE)
+[seedds/nxnative](https://github.com/seedds/nxnative) provides the engine and game profiles. Easy adds the library, guided preparation and device installation. [Game options and storage](docs/game-options-and-cleanup.md) · [Original credits](README-original.md#acknowledgements) · [MIT license](LICENSE)
 
 [Portable app and updates](docs/portable-desktop.md) · [Source setup and commands](README-comandos.md) · [Development](docs/development.md)

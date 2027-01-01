@@ -1,12 +1,63 @@
 # NX2Apple integration review
 
+## Easy 1.39.1 compared with NX2Apple 6a78106
+
+The [NX2Apple engine pin](https://github.com/LNPANDY/NX2Apple/blob/6a781068132079ed8ff066a51dc9c6825a552657/.upstream-ref)
+is `28ae8bfb8f25`. [Easy's upstream review](upstream-sync.json) reaches
+`2b815c3acc72`. The first revision is an ancestor of the second, with 14
+additional upstream commits on the Easy side. That comparison covers upstream
+history only. NX2Apple ships its own launcher, packaging and runtime changes.
+
+We reviewed the source and documentation without running NX2Apple. The
+[launcher walkthrough](https://github.com/LNPANDY/NX2Apple/blob/6a781068132079ed8ff066a51dc9c6825a552657/README.md)
+inspired the screenshots in Easy's READMEs. Those show Easy's own views with
+sample data. The following changes are proposals.
+
+### Recommended order
+
+1. **Explain an update before it starts.** Easy already [renews an existing
+   IPA](game-maintenance.md) and [checks shader caches during a build](../scripts/build_ipa_from_nsp.py).
+   NX2Apple's [precheck](https://github.com/LNPANDY/NX2Apple/blob/6a781068132079ed8ff066a51dc9c6825a552657/frontend/Sources/NXCore/RefreshPrecheck.swift)
+   separates reusable shaders, a shader rebuild, missing content and a full
+   rebuild. Show the reason and the affected destination before confirmation.
+   Have the build recheck that same decision if inputs change. Test unchanged
+   inputs, a changed shader toolchain, stale tables and a missing cache.
+2. **Show how much disk space a faster rebuild costs.** Their
+   [build record](https://github.com/LNPANDY/NX2Apple/blob/6a781068132079ed8ff066a51dc9c6825a552657/frontend/Sources/NXCore/BuildSeedCache.swift)
+   and [compression scan](https://github.com/LNPANDY/NX2Apple/blob/6a781068132079ed8ff066a51dc9c6825a552657/frontend/Sources/NXCore/SeedCompression.swift)
+   describe reusable intermediate files. Measure those files separately from
+   the installed game, IPA and original packages. Extend [Easy's cleanup
+   preview](game-options-and-cleanup.md) with the effect of deleting each
+   cache. Compare actual bytes and rebuild times before enabling compression.
+3. **Queue several updates.** Their [queue builder](https://github.com/LNPANDY/NX2Apple/blob/6a781068132079ed8ff066a51dc9c6825a552657/frontend/Sources/NX2Apple/RefreshQueueBuilder.swift)
+   retains a destination for each game. Keep [one active build](frontend-library.md)
+   in Easy. Show queued games, allow cancellation, and confirm the device and
+   signing identity again before writing to a phone. Test disconnection and
+   cancellation between games.
+4. **Sync each player separately.** NX2Apple uses distinct cloud archives for
+   secondary players on [Mac](https://github.com/LNPANDY/NX2Apple/blob/6a781068132079ed8ff066a51dc9c6825a552657/frontend/Sources/NXCore/CloudSaveSync.swift)
+   and [iOS](https://github.com/LNPANDY/NX2Apple/blob/6a781068132079ed8ff066a51dc9c6825a552657/frontend-ios/Sources/ShellHost/CloudSaveSyncCheck.swift).
+   [Easy syncs User 1](icloud-saves.md). Keep existing saves readable, confirm
+   which players correspond across devices and isolate the history of each
+   player. Test mismatched slot order, offline edits on both devices and
+   recovery of both copies before enabling this for existing libraries.
+
+### Keep separate for now
+
+NX2Apple's [multi-game iOS shell](https://github.com/LNPANDY/NX2Apple/blob/6a781068132079ed8ff066a51dc9c6825a552657/frontend/Sources/NXCore/ShellInstall.swift)
+puts several games inside one app. Easy signs each game separately. Moving
+existing games would change their app identity and save containers. Require
+a tested backup, restore and rollback path before offering that migration.
+
+## Historical review · October 2026
+
 Reviewed on 2026-10-27 against
 [LNPANDY/NX2Apple at 7ae7ba65cb077f51ed8a153907bc4b2af0712621](https://github.com/LNPANDY/NX2Apple/tree/7ae7ba65cb077f51ed8a153907bc4b2af0712621).
 This is a pinned reference review, not an engine merge. It supersedes the earlier
 three-file frontend survey for feature planning. Reference files remain outside
 our checkout. No third-party source, fonts or new art assets were imported.
 
-## Scope and evidence
+### Scope and evidence
 
 The review inventoried the complete checkout and examined the native launcher's
 state, collection, build process, settings, device routes, save transfer and
@@ -23,7 +74,7 @@ The existing upstream frontend contract remains the integration boundary:
 Follow structured build events and metadata provided by the built game. Missing
 runtime APIs must not be replaced with guessed state from textual diagnostics.
 
-## Native modules and decisions
+### Native modules and decisions
 
 Paths below are under `frontend/Sources/NSPortBuilder/` in the pinned reference.
 
@@ -47,7 +98,7 @@ Paths below are under `frontend/Sources/NSPortBuilder/` in the pinned reference.
 | `AppUpdate.swift`, `UpdateSheet.swift` | Release digest/version/identity validation, staging, deferred swap, changelog | Keep our checked updater and source preservation. Binary-release staging is a worthwhile future distribution improvement, independent of engine merges. Do not auto-pull foreign main into our fork. |
 | `Localization.swift`, `Typography.swift`, `EmbeddedFonts.swift`, `NSPortBuilderApp.swift`, package/icon resources | Presentation, language and app bootstrap | Keep English/Spanish, original icon and system fonts. No additional font/visual dependency needed. |
 
-## Core, transfer and cross-platform boundaries
+### Core, transfer and cross-platform boundaries
 
 - The reference has `dm/host/romfs_arc.*` and `dm/tools/romfs_arc.py` for an index
   plus shards, alongside one-image and directory routes. Its iOS shell recognizes
@@ -74,7 +125,7 @@ Paths below are under `frontend/Sources/NSPortBuilder/` in the pinned reference.
   merely to obtain its launcher. A frontend feature does not prove new game,
   device, network or engine compatibility.
 
-## Licensing
+### Licensing
 
 The reference root is MIT and retains the original jhaizhou attribution plus
 LNPANDY's archive-subsystem notice. If source is adopted later, preserve the
@@ -82,7 +133,7 @@ applicable notice and attribution with the imported code. This release uses an
 original SwiftUI implementation and existing fork assets; linking a reference
 is not a substitute for license compliance on any future copied code.
 
-## Delivered now and next candidates
+### Delivered now and next candidates
 
 1. **Delivered in 1.12.0:** Apple Account is an application page in the persistent
    sidebar, independent of devices; collection list/detail, artwork, both platform
@@ -101,7 +152,7 @@ metadata, no real accounts or game/save payloads. No login, signing, install,
 restore or game-content copy was performed. Existing native-signing validation
 limits remain unchanged.
 
-## Follow-through in 1.13.0
+### Follow-through in 1.13.0
 
 The independent implementation now includes per-platform rebuild advice from
 recorded source revisions, redacted diagnostics, permission-based background

@@ -1,6 +1,7 @@
 """New profiles reach the live catalog and both compatibility links."""
 import importlib.util
 import json
+import re
 import shutil
 from pathlib import Path
 import tempfile
@@ -111,7 +112,22 @@ class GameCatalogSync(unittest.TestCase):
     def test_repository_catalog_is_current(self):
         self.assertEqual(sync.sync(ROOT),[])
         for name in ['README.md','README-es.md']:
-            self.assertNotRegex((ROOT/name).read_text(),r'!\[|<img\b|<picture\b')
+            catalog=(ROOT/name).read_text().split(sync.START)[1].split(sync.END)[0]
+            self.assertNotRegex(catalog,r'!\[|<img\b|<picture\b')
+
+    def test_readmes_show_only_localized_product_screens(self):
+        for name,lang in [('README.md','en'),('README-es.md','es')]:
+            with self.subTest(name=name):
+                page=(ROOT/name).read_text()
+                expected=[f'docs/readme/{screen}-{lang}.webp'
+                          for screen in ('library','update','iphone','controller')]
+                sources=re.findall(r'(?:!\[[^\]]+\]\(|<img\b[^>]*\bsrc=")([^")]+)',page)
+                self.assertCountEqual(sources,expected)
+                self.assertEqual(len(re.findall(r'!\[|<img\b|<picture\b',page,re.I)),len(expected))
+                for relative in expected:
+                    path=ROOT/relative
+                    self.assertEqual(path.resolve().parent,ROOT/'docs/readme')
+                    self.assertEqual(path.read_bytes()[8:12],b'WEBP')
 
     def test_nested_program_uses_its_parent_application_in_the_catalog(self):
         child='0100000000000002';folder=self.root/'dm/games'/child;folder.mkdir()

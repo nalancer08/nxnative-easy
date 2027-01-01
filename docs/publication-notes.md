@@ -6,11 +6,17 @@ MIT notice and third-party license files. Our additions are the native desktop
 preparation UI, persistent iOS touch-control editor and lightweight build workflow.
 No endorsement by Nintendo, Apple, game publishers or upstream authors is implied.
 
-The desktop UI uses original phone/controller icon artwork and, at the owner's
-request, the existing upstream game screenshots for profile cards. The same images
-remain in the README/gallery and historical Git objects. The code license does not
-independently grant rights over third-party artwork; source attribution is retained.
-No games or console keys are provided with those screenshots.
+The English and Spanish READMEs show Easy's Mac library, package inspection,
+iPhone launch menu and controller test. Captures use the native views with sample
+library, save, device and controller state. The phone menu runs in the iOS
+Simulator. No game, signing account or personal save is needed. For evidence of
+gameplay, see the [game notes](../dm/games/README.md#games).
+
+Keep the compatibility links text-only. Game artwork visible in the interface
+comes from the existing [desktop catalog](../desktop/NxNativeEasy/game-catalog.json)
+and [artwork sources](../desktop/NxNativeEasy/game-artwork-sources.json). Rights to
+third-party artwork remain with the respective owners. Do not include account
+details, personal paths, device identifiers, games or keys in screenshots.
 
 The current local desktop build uses Xcode's Swift compiler and explicit ad-hoc
 signing (`codesign --sign - --timestamp=none`). `Signature=adhoc` and an unset
