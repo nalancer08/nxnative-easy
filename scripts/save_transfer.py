@@ -195,7 +195,8 @@ def parse_revision(data, filename, verify=True):
     require(0 < length <= MAX_HEADER and len(data) > length + 4, 'invalid_revision')
     metadata = dictionary(data[4:4 + length])
     require(metadata.get('format') == 1 and TITLE.fullmatch(str(metadata.get('title', '')))
-            and metadata.get('player') == 'default'
+            and isinstance(metadata.get('player'), str)
+            and re.fullmatch('default|user[2-8]', metadata['player'])
             and HEX_ID.fullmatch(str(metadata.get('compat', '')))
             and isinstance(metadata.get('parents'), list) and len(metadata['parents']) <= 1024
             and all(isinstance(p, str) and HEX_ID.fullmatch(p) and p != path.stem for p in metadata['parents'])
@@ -376,7 +377,7 @@ def publish_new(path, data):
 def inspect(path, kind='account'):
     metadata, entries = source(path, kind)
     files, size = check_entries(entries)
-    return dict(title=metadata.get('title'), version=metadata.get('gameVersion'),
+    return dict(title=metadata.get('title'), player=metadata.get('player'), version=metadata.get('gameVersion'),
                 device=metadata.get('device'), files=files, bytes=size,
                 fingerprint=hashlib.sha256(inner_archive(entries, '0100000000000000')[0][144:]).hexdigest(),
                 roots=[root for root in ROOTS if any(e.path.startswith(root + '/') for e in entries)])
@@ -393,9 +394,15 @@ def cloud_list(folder) -> dict[str, Any]:
     for directory in directories:
         if not TITLE.fullmatch(directory.name) or not directory.is_dir() or directory.is_symlink():
             continue
-        paths = sorted(directory.iterdir())
+        profiles = [(directory, 'default')]
+        for number in range(2, 9):
+            name = f'user{number}'
+            sub = directory / name
+            if sub.is_dir() and not sub.is_symlink():
+                profiles.append((sub, name))
+        paths = [(path, profile) for folder, profile in profiles for path in sorted(folder.iterdir())]
         require(len(paths) <= 4096 and len(result) + len(paths) <= 8192, 'large_history')
-        for path in paths:
+        for path, profile in paths:
             if path.name.endswith('.nxsave.icloud'):
                 pending += 1
                 continue
@@ -413,11 +420,11 @@ def cloud_list(folder) -> dict[str, Any]:
                     require(0 < length <= MAX_HEADER, 'invalid_revision')
                     metadata = dictionary(stream.read(length))
                 require(metadata.get('format') == 1 and metadata.get('title') == directory.name
-                        and metadata.get('player') == 'default'
+                        and metadata.get('player') == profile
                         and isinstance(metadata.get('date'), (float, int))
                         and math.isfinite(metadata['date']) and 0 <= metadata['date'] <= 4102444800
                         and isinstance(metadata.get('device'), str), 'invalid_metadata')
-                result.append(dict(id=path.stem, title=directory.name, path=str(path),
+                result.append(dict(id=path.stem, title=directory.name, path=str(path), player=profile,
                                    date=metadata['date'], device=metadata['device'][:200],
                                    version=str(metadata.get('gameVersion', ''))[:80]))
             except (OSError, ValueError, struct.error, UnicodeError):
@@ -434,6 +441,7 @@ def import_cloud(request):
     require(preview['fingerprint'] == request.get('fingerprint'), 'source_changed')
     require(hashlib.sha256(inner_archive(entries, '0100000000000000')[0][144:]).hexdigest()
             == preview['fingerprint'], 'source_changed')
+    player = metadata['player'] if metadata else 'default'
     if metadata:
         require(metadata['title'] == manifest['title'] and metadata['compat'] == manifest['identity'],
                 'different_game_content')
@@ -442,7 +450,7 @@ def import_cloud(request):
         # a console folder name. Device-only games use the primary root too.
         baseline_roots = set()
         for revision in cloud_list(request['cloud'])['revisions']:
-            if revision['title'] != manifest['title']:
+            if revision['title'] != manifest['title'] or revision['player'] != player:
                 continue
             baseline, saved = read_revision(revision['path'])
             if baseline['compat'] == manifest['identity']:
@@ -455,7 +463,7 @@ def import_cloud(request):
         require(baseline_roots <= incoming_roots, 'incomplete_save_pair')
         require(baseline_roots == incoming_roots, 'wrong_save_layout')
     payload, content_hash = inner_archive(entries, manifest['title'])
-    header = dict(format=1, title=manifest['title'], player='default', compat=manifest['identity'],
+    header = dict(format=1, title=manifest['title'], player=player, compat=manifest['identity'],
                   gameVersion=manifest['version'], parents=[], hash=content_hash,
                   device='Imported backup', date=time.time(), nonce=str(uuid.uuid4()),
                   origin='manual-save-import', compatibilityVerification='player-confirmed')
@@ -469,6 +477,10 @@ def import_cloud(request):
     destination = base / manifest['title']
     destination.mkdir(exist_ok=True)
     require(not destination.is_symlink(), 'invalid_cloud_folder')
+    if player != 'default':
+        destination = destination / player
+        destination.mkdir(exist_ok=True)
+        require(not destination.is_symlink(), 'invalid_cloud_folder')
     path = destination / (revision + '.nxsave')
     publish_new(path, complete)
     read_revision(path)

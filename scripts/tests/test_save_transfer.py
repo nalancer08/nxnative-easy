@@ -336,6 +336,42 @@ class NativeSaveTransfer(unittest.TestCase):
                              capture_output=True, text=True, timeout=30, check=True)
         return json.loads(run.stdout)
 
+    def test_profile_mapping_conflicts_and_legacy_isolation(self):
+        for folder in ('mac', 'phone'):
+            for name in ('save', 'save_device'):
+                local = self.root / folder / name
+                local.mkdir(parents=True)
+                (local / 'original').write_bytes(folder.encode())
+        a = self.root / 'mac/save_user2'
+        b = self.root / 'phone/save_user4'
+        a.mkdir()
+        (a / 'slot').write_bytes(b'one')
+        self.assertEqual(self.command('mac','2:0|check')['status'], 'local')
+        self.assertEqual(self.command('mac','2:3|check')['status'], 'available')
+        self.assertEqual(self.command('phone','4:3|check')['status'], 'available')
+        self.assertEqual((b / 'slot').read_bytes(), b'one')
+        (b / 'slot').write_bytes(b'phone')
+        (a / 'slot').write_bytes(b'mac')
+        self.command('mac','2:3|check')
+        conflict = self.command('phone','4:3|check')
+        self.assertEqual(conflict['status'], 'conflict')
+        self.assertEqual(len(conflict['choices']), 2)
+        selected = next(x['id'] for x in conflict['choices'] if not x['local'])
+        result = self.command('phone','4:3|resolve', selected)
+        self.assertGreaterEqual(len(result['history']), 4)
+        self.assertEqual((b / 'slot').read_bytes(), b'mac')
+        self.assertTrue(self.command('mac','2:4|check')['blocksPlay'])
+        self.assertEqual(self.command('phone','2:2|check')['status'], 'empty')
+        for folder in ('mac', 'phone'):
+            for name in ('save', 'save_device'):
+                self.assertEqual((self.root / folder / name / 'original').read_bytes(), folder.encode())
+        import save_transfer
+        listing = save_transfer.cloud_list(self.cloud)
+        self.assertEqual({r['player'] for r in listing['revisions']}, {'user3'})
+        self.assertEqual(listing['invalid'], 0)
+        self.assertEqual(self.command('mac','1:1|check')['status'], 'available')
+        self.assertEqual({r['player'] for r in save_transfer.cloud_list(self.cloud)['revisions']}, {'user3', 'default'})
+
     def test_console_import_is_read_by_the_actual_native_mac_and_ios_engine(self):
         revision = self.revision()
         self.assertEqual(self.command('mac')['status'], 'conflict')

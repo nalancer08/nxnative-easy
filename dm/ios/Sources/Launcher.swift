@@ -98,9 +98,8 @@ private struct LauncherView: View {
             VStack(spacing: 12) {
                 Box {
                     ForEach(m.settings.filter { $0.basic && m.visible($0) }) { SettingLine($0, m).equatable() }
-                    AccountUserRow(checking: checking)
-                    CloudSavePanel(model: cloud)
-                    Text(cloud.text("iCloud sync covers User 1. Other local users keep separate saves on this device.", "iCloud sincroniza al Usuario 1. Los demás usuarios conservan sus partidas por separado en este dispositivo.")).font(.footnote).foregroundStyle(.secondary)
+                    AccountUserRow(checking: !cloud.ready || cloud.busy || cloud.started, onSelection: cloud.selectPlayer)
+                    CloudSavePanel(model: cloud, nickname: { AccountUsers.nickname(slot: $0) })
                 }
                 if PrewarmManifestUpdate.available || PrewarmUpload.available {
                     Box {
@@ -147,8 +146,7 @@ private struct LauncherView: View {
 
     @ViewBuilder var playButton: some View {
         let button = Button {
-            AccountUsers.applyToEnv()
-            cloud.start(play)
+            cloud.start { AccountUsers.applyToEnv(); play() }
         } label: {
             Label(cloud.status == "conflict" || cloud.status == "error" || cloud.status == "waiting" ? "Play local save" : "Play", systemImage: "play.fill")
                 .font(.system(.title3, design: .rounded).weight(.semibold)).frame(maxWidth: 220)
@@ -171,6 +169,7 @@ private struct LauncherView: View {
     let dir = getenv("DM_APP_DM").map { URL(fileURLWithPath: String(cString: $0)) } ?? Bundle.main.resourceURL?.appendingPathComponent("dm")
     guard let url = dir?.appendingPathComponent("launcher.json"), let data = try? Data(contentsOf: url) else { return false }
     guard let file = try? JSONDecoder().decode(SettingsFile.self, from: data), !file.settings.isEmpty else { fputs("[RED] launcher: dm/launcher.json cannot be read; starting the game\n", stderr); return false }
+    CloudSaveModel.shared.selectPlayer(AccountUsers.effectiveSlot())
     let model = LauncherModel(file.settings)
     gameMenuModel = model   // the in-game menu shows and saves the same choices (GameMenu.swift)
     if ProcessInfo.processInfo.environment["DM_LAUNCHER"] == "0" && !CloudSaveModel.hasFolder { fputs("launcher: off (DM_LAUNCHER=0)\n", stderr); model.apply(persist: false); return false }

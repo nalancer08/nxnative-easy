@@ -84,6 +84,40 @@ class CloudSaves(unittest.TestCase):
     def revisions(self):
         return list(self.cloud.rglob('*.nxsave'))
 
+    def test_switching_accounts_in_one_launcher_keeps_the_bindings(self):
+        self.write('mac', 'primary', 'shared')
+        for slot in [2, 3]:
+            folder = self.root / 'mac' / f'save_user{slot}'
+            folder.mkdir()
+            (folder / 'progress.bin').write_bytes(bytes([slot]))
+        commands = ['1:1|check', '2:4|check', '3:2|check', '2:3|check', '2:4|check', '1:1|check', '3:2|play', '2:4|check']
+        result = subprocess.run([str(self.driver), 'serve'], env=self.devices['mac'],
+                                input='\n'.join(commands) + '\n', text=True, capture_output=True,
+                                check=True, timeout=30)
+        records = [json.loads(r) for r in result.stdout.splitlines()]
+        self.assertEqual([r['status'] for r in records],
+                         ['available', 'available', 'available', 'error', 'available', 'available', 'available', 'error'])
+        self.assertTrue(records[3]['blocksPlay'])
+        self.assertEqual(self.contents('mac'), (b'primary', b'shared'))
+        root = self.cloud / 'nxnative-saves-v1' / '010015100B514000'
+        for name in ['', 'user2', 'user4']:
+            self.assertEqual(len(list((root / name).glob('*.nxsave'))), 1)
+        self.assertFalse((root / 'user3').exists())
+
+    def test_selected_secondary_checkpoint_preserves_primary_device_save(self):
+        self.write('mac', 'primary', 'shared')
+        folder = self.root / 'mac/save_user2'
+        folder.mkdir()
+        (folder / 'progress.bin').write_bytes(b'first')
+        self.assertEqual(self.run_command('mac', '2:4|check')['status'], 'available')
+        (folder / 'progress.bin').write_bytes(b'second')
+        self.devices['mac']['NXE_SAVE_PLAYER'] = '2:4'
+        self.assertEqual(self.run_command('mac', 'flush')['status'], 'flushed')
+        self.assertEqual(self.run_command('phone', '3:4|check')['status'], 'available')
+        self.assertEqual((self.root / 'phone/save_user3/progress.bin').read_bytes(), b'second')
+        self.assertEqual(self.contents('phone'), (None, None))
+        self.assertEqual(self.contents('mac'), (b'primary', b'shared'))
+
     def test_flush_waits_for_a_claimed_but_not_yet_scheduled_worker(self):
         self.write('phone', 'account checkpoint', 'device checkpoint')
         self.assertEqual(self.run_command('phone', 'flush-race')['status'], 'flushed')

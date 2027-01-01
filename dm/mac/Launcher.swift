@@ -167,9 +167,8 @@ struct LauncherView: View {
             Box {
                 ForEach(m.settings.filter { $0.basic && m.visible($0) }) { SettingLine($0, m).equatable() }
                 if m.values["DM_MIC"] == "1" { MicrophoneDeviceRow(m: m) }
-                AccountUserRow(checking: checking)
-                CloudSavePanel(model: cloud)
-                Text(cloud.text("iCloud sync covers User 1. Other local users keep separate saves on this Mac.", "iCloud sincroniza al Usuario 1. Los demás usuarios conservan sus partidas por separado en este Mac.")).font(.footnote).foregroundStyle(.secondary)
+                AccountUserRow(checking: !cloud.ready || cloud.busy || cloud.started, onSelection: cloud.selectPlayer)
+                CloudSavePanel(model: cloud, nickname: { AccountUsers.nickname(slot: $0) })
             }
             if PrewarmManifestUpdate.available || PrewarmUpload.available {
                 Box {
@@ -197,8 +196,7 @@ struct LauncherView: View {
 
     /// Play, once the cloud's save is compared with this Mac's: a save that changed on both sides is the player's pick, not the newer file's (SaveCheck)
     private func start() {
-        AccountUsers.applyToEnv()
-        cloud.start { done(true) }
+        cloud.start { AccountUsers.applyToEnv(); done(true) }
     }
 }
 
@@ -556,7 +554,8 @@ public func dmMacRecordLaunchKeys() {
 // showWindow == 0 (DM_LAUNCHER=0 or --no-launcher): resolve and apply saved choices + launcher.json defaults without initializing AppKit or SaveCheck.
 @_cdecl("dm_mac_launcher")
 @MainActor public func dmMacLauncher(_ showWindow: Int32) -> Int32 {
-    guard let settings = launcherSettings(), !settings.isEmpty else { return 1 }
+    CloudSaveModel.shared.selectPlayer(AccountUsers.effectiveSlot())
+    guard let settings = launcherSettings(), !settings.isEmpty else { return CloudSaveModel.headlessPreflight() ? 1 : 0 }
     if showWindow == 0 && !CloudSaveModel.hasFolder {
         LauncherModel(settings).apply(persist: false)
         return CloudSaveModel.headlessPreflight() ? 1 : 0

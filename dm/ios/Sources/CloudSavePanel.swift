@@ -47,13 +47,47 @@ enum CloudRefreshPolicy {
     @Published var permissionError: String?
     @Published private(set) var started = false
     @Published private(set) var restoredFrom: String?
+    // Numbers in the device registry are local. A player may occupy
+    // different slots on two devices. Never infer identity from a nickname.
+    @Published private(set) var localPlayer = 1
+    @Published private(set) var cloudPlayer = 1
+    private var routesEnabled = false
+    private func linkKey(_ local: Int) -> String { "saveContinuity.player.v1.\(local)" }
+    var availablePlayers: [Int] {
+        let taken = Set((2...8).filter { $0 != localPlayer }.map { defaults.integer(forKey: linkKey($0)) })
+        return (2...8).filter { !taken.contains($0) }
+    }
+    func selectPlayer(_ slot: Int) {
+        guard (0..<8).contains(slot), !started, !busy else { return }
+        routesEnabled = true
+        localPlayer = slot + 1
+        let selected = defaults.integer(forKey: linkKey(localPlayer))
+        cloudPlayer = slot == 0 ? 1 : (availablePlayers.contains(selected) ? selected : 0)
+        history = []; choices = []; restoredFrom = nil; message = ""; status = "local"
+        if ready {
+            busy = true; blocked = true
+            Task { _ = await invoke("check"); busy = false }
+        }
+    }
+    func linkPlayer(_ remote: Int) async {
+        guard localPlayer > 1, cloudPlayer == 0, availablePlayers.contains(remote),
+              ready, !busy, !started, folder != nil, permissionError == nil else { return }
+        busy = true; cloudPlayer = remote
+        let ok = await invoke("check")
+        if ok || !blocked { defaults.set(remote, forKey: linkKey(localPlayer)) }
+        else { cloudPlayer = 0 }
+        busy = false
+    }
+    private func routed(_ command: String) -> String {
+        routesEnabled ? "\(localPlayer):\(cloudPlayer)|\(command)" : command
+    }
     private var access: URL?
     private let defaults: UserDefaults
     init(defaults: UserDefaults = .standard) { self.defaults = defaults }
-    var canQuickPlay: Bool { ready && !busy && !blocked && permissionError == nil && ["available", "empty", "local"].contains(status) }
+    var canQuickPlay: Bool { cloudPlayer != 0 && ready && !busy && !blocked && permissionError == nil && ["available", "empty", "local"].contains(status) }
     static var hasFolder: Bool { UserDefaults.standard.data(forKey: "saveContinuity.folder.v1") != nil }
     static func headlessPreflight() -> Bool {
-        let pointer = "local-play".withCString { cmd in "".withCString { cloudCommand(cmd, $0) } }
+        let pointer = shared.routed("local-play").withCString { cmd in "".withCString { cloudCommand(cmd, $0) } }
         defer { free(pointer) }
         guard let reply = try? JSONDecoder().decode(CloudSaveReply.self, from: Data(String(cString: pointer).utf8)) else { return false }
         if reply.status == "error" { fputs("[RED] save continuity: \(reply.message)\n", stderr); return false }
@@ -64,6 +98,7 @@ enum CloudRefreshPolicy {
     func text(_ en: String, _ es: String) -> String { spanish ? es : en }
 
     private func invoke(_ command: String, _ argument: String = "") async -> Bool {
+        let command = routed(command)
         let reply: CloudSaveReply? = await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .utility).async {
                 let pointer = command.withCString { command in argument.withCString { cloudCommand(command, $0) } }
@@ -186,8 +221,15 @@ enum CloudRefreshPolicy {
 
 struct CloudSavePanel: View {
     @ObservedObject var model: CloudSaveModel
+    var nickname: (Int) -> String = { _ in "" }
+    private var localName: String {
+        let name = nickname(model.localPlayer - 1)
+        let slot = model.text("User \(model.localPlayer)", "Usuario \(model.localPlayer)")
+        return name.isEmpty ? slot : name + " (" + slot + ")"
+    }
     @State private var picking = false
     @State private var selected: CloudSaveChoice?
+    @State private var proposedPlayer: Int?
     // Both launchers embed this view in AppKit/UIKit, without a SwiftUI Scene.
     // Observe the application lifecycle directly so foreground retries work there.
     @State private var active = true
@@ -211,6 +253,9 @@ struct CloudSavePanel: View {
     }
     private var accent: Color { Color(red: 0.79, green: 0.95, blue: 0.37) }
     private var heading: String {
+        if model.folder != nil && model.cloudPlayer == 0 {
+            return model.text("\(localName) · Local only", "\(localName) · Solo en este dispositivo")
+        }
         switch model.status {
         case "conflict": return model.text("Two adventures. Both kept.", "Dos aventuras. Ambas a salvo.")
         case "waiting": return model.text("Waiting for iCloud", "Esperando a iCloud")
@@ -236,7 +281,28 @@ struct CloudSavePanel: View {
             if model.folder == nil {
                 Text(model.text("One-time setup: allow this game to use iCloud Drive → nxnative Easy → Saves. Easy manages that folder on your Mac.", "Sólo la primera vez: permite que este juego use iCloud Drive → nxnative Easy → Saves. Easy gestiona esa carpeta en tu Mac.")).font(.callout).foregroundStyle(.secondary)
             }
-            if let folder = model.folder {
+            if model.localPlayer > 1 && model.folder != nil && model.cloudPlayer == 0 {
+                Text(model.text("Choose the same iCloud player on both devices. Until then, this player saves locally.", "Elige el mismo jugador de iCloud en ambos dispositivos. Mientras tanto, este jugador guarda en local."))
+                    .font(.callout).fixedSize(horizontal: false, vertical: true)
+                Menu(model.text("Link player", "Vincular jugador")) {
+                    ForEach(model.availablePlayers, id: \.self) { number in
+                        Button(model.text("Link to iCloud Player \(number)", "Vincular con Jugador \(number) de iCloud")) { proposedPlayer = number }
+                    }
+                }
+                .confirmationDialog(model.text("Link these players?", "¿Vincular estos jugadores?"), isPresented: Binding(
+                    get: { proposedPlayer != nil }, set: { if !$0 { proposedPlayer = nil } }), titleVisibility: .visible) {
+                    if let remote = proposedPlayer {
+                        Button(model.text("Link and check saves", "Vincular y comprobar partidas")) { Task { await model.linkPlayer(remote) } }
+                    }
+                    Button(model.text("Cancel", "Cancelar"), role: .cancel) {}
+                } message: {
+                    Text(model.text("\(localName) on this device will share progress with iCloud Player \(proposedPlayer ?? 0). This link stays with this game.",
+                                    "\(localName) de este dispositivo compartirá progreso con el jugador \(proposedPlayer ?? 0) de iCloud. El vínculo se conserva para este juego."))
+                }
+            }
+            if let folder = model.folder, model.cloudPlayer != 0 {
+                Text(model.text("\(localName) · iCloud Player \(model.cloudPlayer)", "\(localName) · Jugador \(model.cloudPlayer) en iCloud"))
+                    .font(.callout.weight(.medium))
                 Label(model.text("Automatic save continuity", "Continuidad automática"), systemImage: "arrow.triangle.2.circlepath.icloud").font(.callout.weight(.semibold)).foregroundStyle(accent)
                 Text(model.text("Save in the game; changes are copied automatically. Before playing here, we check for progress from your other device.", "Guarda dentro del juego; los cambios se copian automáticamente. Antes de jugar aquí, comprobamos la partida del otro dispositivo.")).font(.callout).foregroundStyle(.secondary)
                 if let source = model.restoredFrom { Label(model.text("Save received from \(source). Ready to continue.", "Partida recibida de \(source). Lista para continuar."), systemImage: "checkmark.icloud").font(.callout).foregroundStyle(accent) }
@@ -285,8 +351,10 @@ struct CloudSavePanel: View {
     @ViewBuilder private var actions: some View {
         Button(model.text(model.folder == nil ? "Enable save sync" : "Change folder", model.folder == nil ? "Activar sincronización" : "Cambiar carpeta")) { picking = true }.buttonStyle(.bordered)
         if model.folder != nil {
-            Button(model.text("Check now", "Comprobar ahora")) { Task { await model.check() } }.buttonStyle(.bordered)
-            Button(model.text("Turn off", "Desactivar")) { Task { await model.disable() } }.buttonStyle(.borderless)
+            if model.cloudPlayer != 0 {
+                Button(model.text("Check now", "Comprobar ahora")) { Task { await model.check() } }.buttonStyle(.bordered)
+            }
+            Button(model.text("Turn off for this game", "Desactivar para este juego")) { Task { await model.disable() } }.buttonStyle(.borderless)
         }
     }
     private var statusText: String {

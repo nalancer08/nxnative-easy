@@ -137,6 +137,7 @@ enum AccountUsers {
 /// Switch-style User row shared by the Mac settings window and the iOS launcher.
 struct AccountUserRow: View {
     var checking = false
+    var onSelection: (Int) -> Void = { _ in }
     @State private var users: [AccountUsers.Entry] = []
     @State private var corrupt = false
     @State private var selectedSlot = 0
@@ -190,6 +191,7 @@ struct AccountUserRow: View {
                     Button {
                         AccountUsers.select(u.slot)
                         selectedSlot = u.slot
+                        onSelection(u.slot)
                     } label: {
                         if u.slot == selectedSlot {
                             Label(AccountUsers.displayLabel(u, among: users), systemImage: "checkmark")
@@ -282,6 +284,7 @@ struct AccountUserRow: View {
         }
         AccountUsers.select(slot)
         reload()
+        onSelection(selectedSlot)
     }
 
     private func beginRename() {
@@ -349,6 +352,7 @@ struct AccountUserRow: View {
         }
         AccountUsers.select(slot)
         reload()
+        onSelection(selectedSlot)
     }
 
     private func commitRenameIOS() {

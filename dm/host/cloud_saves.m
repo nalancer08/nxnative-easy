@@ -14,6 +14,10 @@
 
 static NSFileManager *fm;
 static NSString *save, *vault, *compat, *title, *device, *cloud, *gameVersion;
+// Player 1 keeps the original tree, vault and header. Secondary accounts
+// choose a cloud number independently of their local account ordering.
+static NSString *player, *lockRoot, *activeRoute;
+static BOOL linked;
 static dispatch_queue_t queue;
 static dispatch_group_t workers;
 static BOOL playing, localSafe, initialized;
@@ -93,7 +97,7 @@ static NSDictionary *readRevision(NSString *path, NSString *ID, NSString *into) 
     uint32_t length; memcpy(&length, data.bytes, 4);
     need(length > 0 && length <= 65536 && data.length > length + 4, @"Invalid save snapshot header.");
     NSDictionary *m = dictionary([data subdataWithRange:NSMakeRange(4, length)]);
-    need([m[@"format"] isEqual:@1] && [m[@"title"] isEqual:title] && [m[@"player"] isEqual:@"default"] &&
+    need([m[@"format"] isEqual:@1] && [m[@"title"] isEqual:title] && [m[@"player"] isEqual:player] &&
          [m[@"compat"] isKindOfClass:NSString.class] && [m[@"parents"] isKindOfClass:NSArray.class] &&
          [m[@"parents"] count] <= 1024 && [m[@"hash"] isKindOfClass:NSString.class] &&
          [m[@"device"] isKindOfClass:NSString.class] && [m[@"date"] isKindOfClass:NSNumber.class], @"This snapshot belongs to another game/player or uses an unknown format.");
@@ -114,7 +118,7 @@ static NSString *pack(NSString *source, NSArray *parents, BOOL backup) {
     @try {
     ss_meta meta;
     need(ss_pack(source.fileSystemRepresentation, title.UTF8String, tmp.fileSystemRepresentation, &meta) == 0, @"Cannot create a complete save snapshot. Local progress was kept.");
-    NSDictionary *m = @{@"format":@1, @"title":title, @"player":@"default", @"compat":compat, @"gameVersion":gameVersion,
+    NSDictionary *m = @{@"format":@1, @"title":title, @"player":player, @"compat":compat, @"gameVersion":gameVersion,
         @"parents":parents, @"hash":@(meta.hash), @"device":device,
         @"date":@([NSDate.date timeIntervalSince1970]), @"nonce":NSUUID.UUID.UUIDString};
     NSData *header = json(m), *payload = [NSData dataWithContentsOfFile:tmp options:NSDataReadingMappedIfSafe error:nil];
@@ -152,7 +156,9 @@ static void recover(void) {
     NSDictionary *m = readRevision(revisionPath(ID), ID, scratch);
     need([m[@"compat"] isEqual:compat], @"Finish recovery with the same game version used for this restore.");
     syncTree(scratch);
-    for (NSString *name in @[@"save", @"save_device"]) {
+    BOOL primary = [player isEqual:@"default"];
+    need(primary || !exists(at(scratch, @"save_device")), @"A secondary player cannot restore shared device data.");
+    for (NSString *name in (primary ? @[@"save", @"save_device"] : @[@"save"])) {
         NSString *prepared = at(scratch, name), *active = [name isEqual:@"save"] ? save : [save stringByAppendingString:@"_device"];
         if (!exists(prepared)) mkdirs(prepared);
         if (exists(active)) {
@@ -193,6 +199,18 @@ static void initialize(void) {
     save = [@(s) stringByStandardizingPath];
     need(save.isAbsolutePath && ![save isEqual:@"/"], @"The local save needs an absolute game-specific path.");
     plain(save.stringByDeletingLastPathComponent, YES);
+    lockRoot = [save stringByAppendingString:@".nxe-cloud"];
+    mkdirs(lockRoot);
+    const char *route = getenv("NXE_SAVE_PLAYER");
+    activeRoute = route ? @(route) : @"1:1";
+    need([activeRoute rangeOfString:@"^(1:1|[2-8]:[02-8])$" options:NSRegularExpressionSearch].location != NSNotFound && activeRoute.length == 3, @"Invalid player selection.");
+    int slot = [activeRoute characterAtIndex:0] - '0', remote = [activeRoute characterAtIndex:2] - '0';
+    linked = remote != 0;
+    player = slot == 1 ? @"default" : [NSString stringWithFormat:@"user%d", remote];
+    if (slot != 1) {
+        save = [save stringByAppendingFormat:@"_user%d", slot];
+        need(!exists([save stringByAppendingString:@"_device"]), @"Unexpected shared data for this player.");
+    }
     vault = [save stringByAppendingString:@".nxe-cloud"];
     mkdirs(vault); mkdirs(at(vault, @"revisions"));
     NSDictionary *m = dictionary([NSData dataWithContentsOfFile:@(manifest)]);
@@ -205,7 +223,7 @@ static void initialize(void) {
 static void lockGame(void) {
 #if !TARGET_OS_IPHONE
     if (lease >= 0) return;
-    int fd = open(at(vault, @"game.lock").fileSystemRepresentation, O_CREAT | O_RDWR | O_NOFOLLOW, 0600);
+    int fd = open(at(lockRoot, @"game.lock").fileSystemRepresentation, O_CREAT | O_RDWR | O_NOFOLLOW, 0600);
     need(fd >= 0, @"Cannot lock this game's save history.");
     if (flock(fd, LOCK_EX | LOCK_NB)) { close(fd); fail(@"Another copy of this game is using its saves. Close it first."); }
     lease = fd; // Inherited by the Mac child; the parent never mutates saves while it runs.
@@ -233,10 +251,12 @@ static BOOL downloaded(NSURL *url) {
 }
 static NSString *cloudDirectory(void) {
     plain(cloud, YES); NSString *root = at(cloud, @"nxnative-saves-v1");
-    mkdirs(root); NSString *dir = at(root, title); mkdirs(dir); return dir;
+    mkdirs(root); NSString *dir = at(root, title); mkdirs(dir);
+    if (![player isEqual:@"default"]) { dir = at(dir, player); mkdirs(dir); }
+    return dir;
 }
 static BOOL exchange(void) {
-    if (!cloud) return YES;
+    if (!cloud || !linked) return YES;
     __block NSString *dir;
     coordinate([NSURL fileURLWithPath:cloud], YES, ^(NSURL *u) { (void)u; dir = cloudDirectory(); });
     __block BOOL complete = YES;
@@ -299,7 +319,7 @@ static NSString *captureLocal(void) {
 }
 static NSDictionary *check(BOOL mayRestore) {
     recover(); localSafe = YES;
-    if (!cloud) return @{@"status":@"local", @"message":@"Saved on this device. Choose the same iCloud Drive folder on both devices to continue elsewhere.", @"choices":@[]};
+    if (!cloud || !linked) return @{@"status":@"local", @"message":@"Saved on this device. Choose the same iCloud Drive folder on both devices to continue elsewhere.", @"choices":@[]};
     NSString *local = captureLocal();
     BOOL complete = exchange(); NSDictionary *all = graph();
     // Delivery can bring a child before its parents. Keep this a retryable wait,
@@ -327,13 +347,37 @@ static NSDictionary *check(BOOL mayRestore) {
     return @{@"status":status, @"message":message, @"choices":choices, @"history":history, @"restoredFrom":restoredFrom ?: @""};
 }
 static NSDictionary *command(NSString *cmd, NSString *arg) {
+    // The launcher supplies the route and operation together on this serial
+    // queue. The Mac child inherits the committed selection through its env.
+    if (cmd.length > 4 && [cmd characterAtIndex:3] == '|') {
+        NSString *route = [cmd substringToIndex:3];
+        need(!playing || [route isEqual:activeRoute], @"Close the game before switching players.");
+        if (![activeRoute isEqual:route]) {
+            if (initialized && localSafe) recover();
+            initialized = NO; localSafe = NO;
+            setenv("NXE_SAVE_PLAYER", route.UTF8String, 1);
+        }
+        cmd = [cmd substringFromIndex:4];
+    }
     initialize();
     if ([cmd isEqual:@"host"]) { playing = YES; return @{}; }
-    lockGame(); recover(); localSafe = YES;
+    lockGame();
+    localSafe = NO;
+    if (![player isEqual:@"default"]) {
+        // A cleared preference or a re-install must not mix an existing
+        // history with another player, even when there is no current save.
+        NSString *binding = at(vault, @"player.json");
+        if (exists(binding)) {
+            NSString *bound = dictionary([NSData dataWithContentsOfFile:binding])[@"player"];
+            need([bound isKindOfClass:NSString.class] && (!linked || [bound isEqual:player]), @"Reconnect the original iCloud player for this local account.");
+            if (!linked) player = bound; // journal recovery also needs the original header
+        } else if (linked) atomicData(json(@{@"player":player}), binding);
+    }
+    recover(); localSafe = YES;
     if ([cmd isEqual:@"local-play"]) { playing = YES; return @{@"status":@"local", @"message":@"Playing locally; cloud snapshots remain queued.", @"choices":@[]}; }
     if ([cmd isEqual:@"folder"]) { need(!playing, @"Close and reopen the game before changing save settings."); cloud = arg.length ? arg : nil; if (cloud) setenv("NXE_CLOUD_FOLDER", cloud.fileSystemRepresentation, 1); else unsetenv("NXE_CLOUD_FOLDER"); }
     if ([cmd isEqual:@"resolve"]) {
-        need(!playing && cloud != nil, @"Choose a save before starting the game.");
+        need(!playing && linked && cloud != nil, @"Choose a save before starting the game.");
         captureLocal(); need(exchange(), @"Wait for every iCloud revision to download before choosing a save.");
         NSDictionary *all = graph(); NSArray *h = heads(all);
         need(all[arg] != nil && [all[arg][@"compat"] isEqual:compat], @"This revision changed or has different game content. Check again.");
@@ -375,7 +419,11 @@ void nxe_cloud_committed(void) {
         unsigned long long captured = __c11_atomic_load(&requested, __ATOMIC_SEQ_CST);
         @try {
             initialize(); playing = YES;
-            if (cloud) {
+            if (cloud && linked) {
+                if (![player isEqual:@"default"]) {
+                    NSDictionary *binding = dictionary([NSData dataWithContentsOfFile:at(vault, @"player.json")]);
+                    need([binding[@"player"] isEqual:player], @"Player link changed. Reopen the game to check the save.");
+                }
                 NSString *tmp = at(vault, NSUUID.UUID.UUIDString); mkdirs(tmp);
                 need(dm_fs_clone_save_pair(save.fileSystemRepresentation, tmp.fileSystemRepresentation) == 0, @"Cannot snapshot committed saves.");
                 NSString *hash = scan(at(tmp, @"save")); NSDictionary *s = state();

@@ -207,7 +207,20 @@ static void launcher_done(void) { [g_root startGame]; }
 }
 - (void)finishStartGame {
     if (self.game) return;
-    char *save_check = nxe_cloud_command("local-play", "");
+    // A launcher-less boot has no player selection from Swift. Bind only
+    // the local account and keep secondary cloud access opt-in.
+    const char *save_cmd = "local-play";
+    char routed[24];
+    if (!getenv("NXE_SAVE_PLAYER")) {
+        const char *raw = getenv("DM_USER");
+        if (!raw) raw = [NSUserDefaults.standardUserDefaults stringForKey:@"account.user"].UTF8String;
+        int user = raw ? dm_account_parse_user_env(raw) : 0;
+        if (user > 0 && (dm_account_users_reload() & (1u << user))) {
+            snprintf(routed, sizeof routed, "%d:0|local-play", user + 1);
+            save_cmd = routed;
+        }
+    }
+    char *save_check = nxe_cloud_command(save_cmd, "");
     NSDictionary *save_status = [NSJSONSerialization JSONObjectWithData:[NSData dataWithBytes:save_check length:strlen(save_check)] options:0 error:nil];
     free(save_check);
     if (!save_status || [save_status[@"status"] isEqual:@"error"]) { [self showHint:save_status[@"message"] ?: @"Save recovery did not finish. Reopen the game before playing."]; return; }
